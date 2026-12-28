@@ -1,0 +1,23 @@
+{
+  "domain": "goodwe_nastaveni",
+  "name": "GoodWe settings",
+  "after_dependencies": [
+    "goodwe"
+  ],
+  "codeowners": [
+    "@AT622CZ"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/AT622CZ/ha-goodwe-settings",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/AT622CZ/ha-goodwe-settings/issues",
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

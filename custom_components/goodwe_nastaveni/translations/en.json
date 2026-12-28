@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "GoodWe settings",
+        "description": "Adds a sidebar panel with the complete settings of every inverter from the GoodWe integration. Read-only: nothing is written to the inverter."
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "GoodWe nastavení",
+        "description": "Přidá do postranní lišty panel s kompletním nastavením všech měničů z integrace GoodWe. Jen čte, do měniče nic nezapisuje."
+      }
+    }
+  }
+}
