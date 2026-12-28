@@ -30,8 +30,7 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 | Other series known to the GoodWe library as the ET family | should work, untested |
 | ES / EM, DT / MS / XS | not supported |
 
-The panel itself was tested against simulated inverters that replay values read from those two. It has not run
-against a live inverter yet.
+Reading has been checked on both of those inverters in a live Home Assistant.
 
 ## Installation
 

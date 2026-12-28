@@ -127,7 +127,7 @@ def text(p: Polozka, s: list[int], j: int) -> str:
 def rozsah(p: Polozka, j: int) -> str | None:
     if p.volby is not None or p.roz is None:
         return None
-    a, b = (_cislo_text(x, len(f"{x:g}".partition(".")[2]), j) for x in p.roz)
+    a, b = (_cislo_text(x, 0 if x == int(x) else 1, j) for x in p.roz)
     return _s_jednotkou(f"{a} … {b}", p.jed)
 
 

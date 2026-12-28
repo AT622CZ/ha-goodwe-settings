@@ -32,6 +32,7 @@ def test_hodnoty():
         45443: "zapnuto, s vypínací frekvencí", 47514: "0x0123", 47000: "neznámá hodnota 77", 45132: "9600 Bd",
     }
     assert h[45400]["range"] == "60 … 300 V"
+    assert h[45401]["range"] == "20 … 1310700 ms" and h[45256]["range"] == "0 … 1310,7 s"
     assert hodnoty({45400: 2700}, False)[45400]["text"] == "270.0 V"
 
 
