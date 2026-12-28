@@ -48,6 +48,24 @@ def test_rozvrh(s, ocek):
     assert rozvrh(s, 0) == ocek
 
 
+def test_nove_polozky():
+    h = hodnoty({
+        45287: 40, 47760: 100, 45359: 15, 47832: 1, 47833: 2, 45309: 100, 47746: 1, 47745: 3,
+        47749: 0xFF3E, 47750: 0x1600, 47751: 0x0600, 47752: 0x5500, 47753: 0, 47754: 0,
+        45920: 1800, 45921: 140, 45854: 850, 45855: 15, 45834: 0, 45835: 2500, 45846: 200,
+        47874: 1, 47875: 0, 47876: 4200, 47877: 60, 47878: 30, 45572: 65436, 45725: 1000,
+        **{47840 + i: x for i, x in enumerate([0x0600, 0x0800, 0xF97F, 0xFE0C, 100, 0])},
+    })
+    assert {a: i["text"] for a, i in h.items()} == {
+        45287: "40 %", 47760: "100 %", 45359: "zapnuto", 47832: "zapnuto", 47833: "vysoký výkon", 45309: "100 A",
+        47746: "zapnuto", 47745: "ručně", 47749: "zapnuto · 22:00–06:00 · Po Út St Čt Pá", 47752: "nenastaveno",
+        45920: "180,0 V", 45921: "2800 ms", 45854: "85,0 % Un", 45855: "150 ms", 45834: "2,500 s", 45846: "2,00",
+        47874: "3 vstupy RCR a EnWG 14a", 47875: "4200 W", 47877: "60 %", 47878: "30 %",
+        45572: "-10,0 Qmax/1 % Un", 45725: "100,0 % Pn/s",
+        47840: "zapnuto · nabíjení/vybíjení · 06:00–08:00 · každý den · -50,0 % · SOC 100 %",
+    }
+
+
 def test_nepouzite_a_starsi_tvar():
     casti = lambda r: {c["name"]: c["unused"] for s in prehled(r, False) for c in s["parts"]}
     assert casti({45838: 0, 45852: 0}) == {"Voltage dip (new format)": True}

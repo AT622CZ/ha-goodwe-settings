@@ -11,7 +11,9 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 
 - Shows only the settings the inverter really has, with units, allowed ranges and register numbers.
 - Compares two inverters, or an inverter with an older backup, and highlights the differences.
-- Saves backups inside Home Assistant and downloads them as JSON (without the serial number).
+- Saves backups inside Home Assistant.
+- Saves the settings to a JSON file (without the serial number) and opens it again as a template, also in another
+  Home Assistant, to compare it with a different inverter. Opening a file changes nothing on the inverter.
 - Reads only when you press **Read from inverter**. It creates no entities.
 - The panel is in Czech or English, by the language of your user. Only administrators can open it.
 
@@ -54,4 +56,4 @@ This project is not affiliated with GoodWe.
 ## Česky
 
 Panel v postranní liště s kompletním nastavením měničů GoodWe. Umí porovnat dva měniče nebo měnič se zálohou
-a uložit zálohu. Jen čte, do měniče nic nezapisuje. Potřebuje běžící integraci GoodWe.
+a uložit zálohu. Nastavení uloží do souboru a otevře ho jako šablonu i pro jiný měnič. Jen čte, do měniče nic nezapisuje. Potřebuje běžící integraci GoodWe.

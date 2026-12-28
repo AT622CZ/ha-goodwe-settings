@@ -2,32 +2,32 @@
 const TXT = {
   cs: {
     title: "GoodWe nastavení", read: "Načíst z měniče", reading: "Načítám…", backup: "Uložit zálohu",
-    download: "Stáhnout JSON", del: "Smazat zálohu", search: "Hledat název nebo registr",
+    download: "Uložit do souboru", open: "Otevřít ze souboru", templates: "Šablony ze souboru", del: "Smazat", search: "Hledat název nebo registr",
     show: "Zobrazit", compare: "Porovnat s", none: "ničím", current: "poslední načtení",
     unused: "I části, které měnič nepoužívá", diffs: "Jen rozdíly", inverters: "Měniče", backups: "Zálohy",
     register: "registr", range: "rozsah", never: "Z tohoto měniče se nastavení ještě nečetlo.",
     noInv: "V integraci GoodWe není žádný měnič.", nothing: "Nic neodpovídá.", readAt: "Načteno",
-    askName: "Název zálohy", askDel: "Opravdu smazat zálohu", readonly: "Jen pro čtení, do měniče se nic nezapisuje.",
+    askName: "Název zálohy", askDel: "Opravdu smazat", readonly: "Jen pro čtení, do měniče se nic nezapisuje.",
     missing: "nemá", unusedTag: "nepoužívá se", count: "položek", same: "Žádné rozdíly.", diffCount: "rozdílů",
     err: {
       unavailable: "Integrace GoodWe teď s měničem nemluví.", unsupported: "Tuhle řadu měničů panel zatím neumí.",
       no_response: "Měnič neodpověděl. Zůstaly předchozí hodnoty.", not_read: "Nejdřív načtěte nastavení.",
-      too_many: "Záloh je moc, nějakou smažte.", not_found: "Položka už neexistuje.", not_loaded: "Integrace není spuštěná.",
+      too_many: "Záloh je moc, nějakou smažte.", bad_file: "Tohle není soubor s nastavením z tohoto panelu.", not_found: "Položka už neexistuje.", not_loaded: "Integrace není spuštěná.",
     },
   },
   en: {
     title: "GoodWe settings", read: "Read from inverter", reading: "Reading…", backup: "Save backup",
-    download: "Download JSON", del: "Delete backup", search: "Search name or register",
+    download: "Save to file", open: "Open from file", templates: "Templates from file", del: "Delete", search: "Search name or register",
     show: "Show", compare: "Compare with", none: "nothing", current: "last read",
     unused: "Include parts the inverter does not use", diffs: "Differences only", inverters: "Inverters", backups: "Backups",
     register: "register", range: "range", never: "The settings of this inverter have not been read yet.",
     noInv: "There is no inverter in the GoodWe integration.", nothing: "Nothing matches.", readAt: "Read",
-    askName: "Backup name", askDel: "Really delete backup", readonly: "Read-only, nothing is written to the inverter.",
+    askName: "Backup name", askDel: "Really delete", readonly: "Read-only, nothing is written to the inverter.",
     missing: "not present", unusedTag: "not used", count: "items", same: "No differences.", diffCount: "differences",
     err: {
       unavailable: "The GoodWe integration is not talking to the inverter now.", unsupported: "This inverter series is not supported yet.",
       no_response: "The inverter did not answer. Previous values were kept.", not_read: "Read the settings first.",
-      too_many: "Too many backups, delete some.", not_found: "The item no longer exists.", not_loaded: "The integration is not running.",
+      too_many: "Too many backups, delete some.", bad_file: "This is not a settings file from this panel.", not_found: "The item no longer exists.", not_loaded: "The integration is not running.",
     },
   },
 };
@@ -169,6 +169,7 @@ class GoodweNastaveniPanel extends HTMLElement {
   _download() {
     const a = this.s.a;
     const out = {
+      format: "goodwe-settings", version: 1, name: a.name,
       inverter: a.inverter, model: a.model, firmware: a.firmware, time: a.time,
       settings: Object.fromEntries(a.groups.map((g) => [g.name, g.parts.flatMap((p) =>
         p.items.map((i) => ({ register: i.adr, part: p.name, name: i.name, value: i.text, raw: i.raw })))])),
@@ -178,6 +179,26 @@ class GoodweNastaveniPanel extends HTMLElement {
     const l = h("a", { href: url, download: `goodwe-${a.name}-${a.time.slice(0, 10)}.json`.replace(/[^\p{L}\p{N}.-]+/gu, "_") });
     l.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  _open() {
+    const f = h("input", { type: "file", accept: ".json,application/json" });
+    f.addEventListener("change", () => {
+      const file = f.files[0];
+      if (!file) return;
+      this._do(async () => {
+        let d = null;
+        try { if (file.size < 2e6) d = JSON.parse(await file.text()); } catch { /* ohlásí se níž */ }
+        if (!d?.registers) throw { code: "bad_file" };
+        const data = Object.fromEntries(["inverter", "model", "firmware", "time", "registers"].map((k) => [k, d[k] ?? ""]));
+        const { id } = await this._ws("import", { name: String(d.name || file.name.replace(/\.json$/i, "")).slice(0, 100), data });
+        await this._list();
+        // u měniče se šablona rovnou porovná, jinak se jen ukáže
+        if (this._inverter && this.s.a) this.s.cmp = `backup:${id}`; else this.s.src = `backup:${id}`;
+        await this._load();
+      });
+    });
+    f.click();
   }
 
   _time(iso) { return new Date(iso).toLocaleString(this.lang, { dateStyle: "medium", timeStyle: "short" }); }
@@ -199,7 +220,10 @@ class GoodweNastaveniPanel extends HTMLElement {
     const sel = h("select", { onchange: (e) => onpick(e.target.value) },
       empty ? opt("", empty) : null,
       h("optgroup", { label: this.t.inverters }, l.inverters.map((i) => opt(`inverter:${i.id}`, `${i.name} – ${this.t.current}`))),
-      l.backups.length ? h("optgroup", { label: this.t.backups }, l.backups.map((b) => opt(`backup:${b.id}`, `${b.name} (${this._time(b.time)})`))) : null);
+      ...[[this.t.backups, false], [this.t.templates, true]].map(([label, tpl]) => {
+        const z = l.backups.filter((b) => b.template === tpl);
+        return z.length ? h("optgroup", { label }, z.map((b) => opt(`backup:${b.id}`, `${b.name} (${this._time(b.time)})`))) : null;
+      }));
     sel.value = value || "";
     return h("label", { class: "f" }, label, sel);
   }
@@ -225,7 +249,8 @@ class GoodweNastaveniPanel extends HTMLElement {
         this._inverter ? h("button", { class: "hl", disabled: s.busy || !inv?.available || !inv?.supported, onclick: () => this._read() }, s.busy ? t.reading : t.read) : null,
         this._inverter ? h("button", { disabled: !s.a || s.busy, onclick: () => this._backup() }, t.backup)
           : h("button", { onclick: () => this._delete() }, t.del),
-        h("button", { disabled: !s.a, onclick: () => this._download() }, t.download)),
+        h("button", { disabled: !s.a, onclick: () => this._download() }, t.download),
+        h("button", { disabled: s.busy, onclick: () => this._open() }, t.open)),
       inv && !inv.supported ? h("p", { class: "info" }, t.err.unsupported) : inv && !inv.available ? h("p", { class: "info" }, t.err.unavailable) : null,
       s.a ? h("p", { class: "info" }, [s.a.model, s.a.firmware, `${t.readAt} ${this._time(s.a.time)}`, t.readonly].filter(Boolean).join(" · ")) : null,
       h("div", { class: "bar" }, h("label", { class: "f" }, t.search, this._q), this._check(t.unused, "unused"), s.cmp ? this._check(t.diffs, "diffs") : null),

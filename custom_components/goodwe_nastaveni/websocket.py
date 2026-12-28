@@ -73,6 +73,15 @@ async def ws_backup(spravce: Spravce, msg: dict) -> dict:
 
 
 @websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/import",
+    vol.Required("name"): vol.All(str, vol.Length(max=100)), vol.Required("data"): dict,
+})
+@_prikaz
+async def ws_import(spravce: Spravce, msg: dict) -> dict:
+    return {"id": await spravce.async_otevri(msg["name"], msg["data"])}
+
+
+@websocket_api.websocket_command({
     vol.Required("type"): f"{DOMAIN}/delete_backup", vol.Required("backup"): str,
 })
 @_prikaz
@@ -82,5 +91,5 @@ async def ws_delete(spravce: Spravce, msg: dict) -> None:
 
 @callback
 def async_registruj(hass: HomeAssistant) -> None:
-    for c in (ws_list, ws_data, ws_read, ws_backup, ws_delete):
+    for c in (ws_list, ws_data, ws_read, ws_backup, ws_import, ws_delete):
         websocket_api.async_register_command(hass, c)

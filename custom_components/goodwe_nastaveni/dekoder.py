@@ -63,6 +63,11 @@ def _cas(r: int) -> str | None:
     return f"{h:02d}:{m:02d}" if h < 24 and m < 60 else None
 
 
+def _dny(maska: int, j: int) -> str:
+    dn = [DNY[j][i] for i in (1, 2, 3, 4, 5, 6, 0) if maska >> i & 1]
+    return ("každý den", "every day")[j] if len(dn) == 7 else " ".join(dn) or ("žádný den", "no day")[j]
+
+
 def rozvrh(s: list[int], j: int) -> str:
     """4 registry (starší tvar) nebo 6 (novější: navíc nabití a měsíce)."""
     if len(s) == 4:
@@ -89,11 +94,9 @@ def rozvrh(s: list[int], j: int) -> str:
         v = ""
     else:
         v = f"{_cislo_text(vykon / 10, 1, j)} %" if druh == 6 else f"{vykon} %"
-    poradi = (1, 2, 3, 4, 5, 6, 0)
-    dn = [DNY[j][i] for i in poradi if dny >> i & 1]
     casti = [
         (("vypnuto", "off"), ("zapnuto", "on"))[zapnuto][j], DRUHY[druh][j], f"{_cas(od)}–{_cas(do)}",
-        ("každý den", "every day")[j] if len(dn) == 7 else " ".join(dn) or ("žádný den", "no day")[j], v,
+        _dny(dny, j), v,
     ]
     if soc is not None and druh in (0, 4, 5, 6):
         casti.append(f"SOC {soc} %")
@@ -102,10 +105,22 @@ def rozvrh(s: list[int], j: int) -> str:
     return " · ".join(c for c in casti if c)
 
 
+def zakaz(s: list[int], j: int) -> str:
+    """Čas, kdy generátor nesmí běžet: [zapnuto a dny, od, do]."""
+    dny, od, do = s
+    b = dny >> 8
+    if b == 0x55 or not any(s) or _cas(od) is None or _cas(do) is None:
+        return ("nenastaveno", "not set")[j]
+    return " · ".join((
+        (("vypnuto", "off"), ("zapnuto", "on"))[b != 0][j], f"{_cas(od)}–{_cas(do)}", _dny(dny, j)))
+
+
 def text(p: Polozka, s: list[int], j: int) -> str:
     """Hodnota pro člověka; j = 0 česky, 1 anglicky."""
     if p.typ.startswith("ROZVRH"):
         return rozvrh(s, j)
+    if p.typ == "ZAKAZ":
+        return zakaz(s, j)
     n = cislo(p, s)
     if p.typ == "HEX":
         return f"0x{n:04X}"

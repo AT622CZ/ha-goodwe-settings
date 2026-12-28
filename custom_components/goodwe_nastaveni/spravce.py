@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, GOODWE_DOMAIN, MAX_ZALOH, PAUZA, REG_KONTROLA
+from .const import DOMAIN, GOODWE_DOMAIN, MAX_REGISTRU, MAX_ZALOH, PAUZA, REG_KONTROLA, VERZE
 from .katalog import BLOKY_205, BLOKY_745
 
 _LOGGER = logging.getLogger(__name__)
@@ -90,7 +90,8 @@ class Spravce:
                 "read": (c or {}).get("cas"),
             })
         zalohy = [
-            {"id": k, "name": z["nazev"], "inverter": z["menic"], "time": z["cas"]}
+            {"id": k, "name": z["nazev"], "inverter": z["menic"], "time": z["cas"],
+             "template": z.get("sablona", False)}
             for k, z in self.data["zalohy"].items()
         ]
         return {"inverters": menice, "backups": sorted(zalohy, key=lambda z: z["time"], reverse=True)}
@@ -112,24 +113,26 @@ class Spravce:
                 raise Chyba("unsupported")
             fw = _firmware(inv)
             m = self.data["mlci"].get(klic)
-            mlci = {tuple(b) for b in m["bloky"]} if m and m["firmware"] == fw else set()
+            plati = m and m["firmware"] == fw and m.get("verze") == VERZE
+            mlci = {tuple(b) for b in m["bloky"]} if plati else set()
+            minule = self.data["cteni"].get(klic, {}).get("registry", {})
             regs: dict[str, int] = {}
             for adr, pocet in plan:
                 if (adr, pocet) in mlci:
                     continue
                 try:
-                    b = await self._blok(inv, adr, pocet)
+                    b = await self._blok_nebo_ticho(inv, adr, pocet)
                 except RequestRejectedException:
                     continue
-                except InverterError as err:
-                    _LOGGER.debug("%s: blok %d/%d bez odpovědi: %s", e.title, adr, pocet, err)
-                    # neznámý registr, nebo výpadek? Rozhodne registr, který zná každý.
-                    try:
-                        await self._blok(inv, REG_KONTROLA, 1)
-                    except InverterError as err2:
-                        raise Chyba("no_response") from err2
+                if b is None:
+                    _LOGGER.debug("%s: blok %d/%d bez odpovědi", e.title, adr, pocet)
+                    # Mlčet na neznámý registr umí jen starší platforma. Jinak, nebo když blok
+                    # minule odpověděl, je to výpadek a neúplné nastavení se nesmí uložit.
+                    if plan is not BLOKY_205 or str(adr) in minule:
+                        raise Chyba("no_response")
                     mlci.add((adr, pocet))
-                    self.data["mlci"][klic] = {"firmware": fw, "bloky": sorted(map(list, mlci))}
+                    self.data["mlci"][klic] = {
+                        "firmware": fw, "verze": VERZE, "bloky": sorted(map(list, mlci))}
                     await self._store.async_save(self.data)
                     continue
                 for i in range(pocet):
@@ -142,6 +145,22 @@ class Spravce:
                 "cas": dt_util.utcnow().isoformat(), "registry": regs,
             }
             await self._store.async_save(self.data)
+
+    async def _blok_nebo_ticho(self, inv, adr: int, pocet: int) -> bytes | None:
+        """None, když měnič na blok mlčí i napodruhé, ale jinak odpovídá."""
+        for _ in range(2):
+            try:
+                return await self._blok(inv, adr, pocet)
+            except RequestRejectedException:
+                raise
+            except InverterError:
+                try:
+                    await self._blok(inv, REG_KONTROLA, 1)
+                except RequestRejectedException:
+                    raise Chyba("no_response") from None
+                except InverterError as err:
+                    raise Chyba("no_response") from err
+        return None
 
     @staticmethod
     async def _blok(inv, adr: int, pocet: int) -> bytes:
@@ -169,6 +188,33 @@ class Spravce:
             raise Chyba("too_many")
         klic = uuid.uuid4().hex
         self.data["zalohy"][klic] = {**z, "nazev": nazev.strip() or z["menic"]}
+        await self._store.async_save(self.data)
+        return klic
+
+    async def async_otevri(self, nazev: str, data: dict) -> str:
+        """Uloží nastavení ze staženého souboru jako šablonu. Do měniče se nic neposílá."""
+        try:
+            regs = {str(int(a)): h for a, h in data["registers"].items()}
+            ok = 0 < len(regs) <= MAX_REGISTRU and all(
+                40000 <= int(a) < 60000 and type(h) is int and 0 <= h <= 0xFFFF for a, h in regs.items())
+            cas = dt_util.parse_datetime(str(data["time"]))
+        except (KeyError, TypeError, ValueError, AttributeError) as err:
+            raise Chyba("bad_file") from err
+        if not ok or cas is None:
+            raise Chyba("bad_file")
+        if len(self.data["zalohy"]) >= MAX_ZALOH:
+            raise Chyba("too_many")
+
+        def t(klic: str) -> str:
+            h = data.get(klic)
+            return h[:100] if isinstance(h, str) else ""
+
+        klic = uuid.uuid4().hex
+        self.data["zalohy"][klic] = {
+            "menic": t("inverter"), "model": t("model") or None, "firmware": t("firmware"),
+            "cas": dt_util.as_utc(cas).isoformat(), "registry": regs,
+            "nazev": nazev.strip() or t("inverter") or t("model") or "?", "sablona": True,
+        }
         await self._store.async_save(self.data)
         return klic
 

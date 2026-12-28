@@ -104,18 +104,59 @@ async def test_cteni_a_zalohy(hass, hass_ws_client):
     assert await ws(k, "data", backup=z) == "not_found"
 
 
+async def test_sablona_ze_souboru(hass, hass_ws_client):
+    inv = Inv("95000ETT00000001", {47510: 6500})
+    _, (i,) = await spust(hass, inv)
+    k = await hass_ws_client(hass)
+    await ws(k, "read", inverter=i)
+    d = await ws(k, "data", inverter=i)
+    pred = list(inv.dotazy)
+    soubor = {c: d[c] for c in ("inverter", "model", "firmware", "time", "registers")}
+    z = (await ws(k, "import", name="Vzor", data=soubor))["id"]
+    t = await ws(k, "data", backup=z)
+    assert t["name"] == "Vzor" and t["registers"] == d["registers"] and t["groups"] == d["groups"]
+    assert (await ws(k, "list"))["backups"][0]["template"] is True
+    assert inv.dotazy == pred                     # otevření souboru se měniče nedotkne
+
+    for zmena in ({"registers": {}}, {"registers": []}, {"registers": {"x": 1}}, {"registers": {"47510": 70000}},
+                  {"registers": {"47510": "1"}}, {"registers": {"47510": True}}, {"registers": {"99999": 1}},
+                  {"registers": {str(40000 + n): 0 for n in range(5001)}}, {"time": "x"}, {"time": ""}):
+        assert await ws(k, "import", name="x", data=soubor | zmena) == "bad_file", zmena
+    assert await ws(k, "import", name="x", data={}) == "bad_file"
+    assert len((await ws(k, "list"))["backups"]) == 1
+
+
 async def test_mlcici_blok_se_zkusi_jen_jednou(hass, hass_ws_client):
     inv = Inv("9010KETU00000001", mlci={(45292, 2)})
     _, (i,) = await spust(hass, inv)
     k = await hass_ws_client(hass)
     await ws(k, "read", inverter=i)
-    assert inv.dotazy.count((45292, 2)) == 1 and len(inv.dotazy) == len(BLOKY_205) + 1
+    assert inv.dotazy.count((45292, 2)) == 2 and len(inv.dotazy) == len(BLOKY_205) + 3
     inv.dotazy.clear()
     await ws(k, "read", inverter=i)
     assert (45292, 2) not in inv.dotazy
     inv.firmware = "02"                           # nový firmware může umět víc
     await ws(k, "read", inverter=i)
     assert (45292, 2) in inv.dotazy
+
+
+async def test_vypadek_znameho_bloku(hass, hass_ws_client):
+    """Ztracená odpověď nesmí z nastavení vyřadit blok, který měnič zná."""
+    novy, stary = Inv("95000ETT00000001", mlci={(45400, 27)}), Inv("9010KETU00000001")
+    _, (i, j) = await spust(hass, novy, stary)
+    k = await hass_ws_client(hass)
+    assert await ws(k, "read", inverter=i) == "no_response"
+    assert await ws(k, "data", inverter=i) is None
+    novy.mlci.clear()
+    assert await ws(k, "read", inverter=i) is None
+
+    await ws(k, "read", inverter=j)
+    stary.mlci = {(45400, 27)}
+    assert await ws(k, "read", inverter=j) == "no_response"
+    assert "45400" in (await ws(k, "data", inverter=j))["registers"]
+    stary.mlci = set()
+    assert await ws(k, "read", inverter=j) is None
+    assert stary.dotazy[-len(BLOKY_205):] == BLOKY_205
 
 
 async def test_soubezne_cteni_a_nepodporovany(hass, hass_ws_client):
@@ -134,7 +175,8 @@ async def test_jen_spravce(hass, hass_ws_client, hass_read_only_access_token):
     await spust(hass, Inv("95000ETT00000001"))
     k = await hass_ws_client(hass, hass_read_only_access_token)
     for typ, kw in (("list", {}), ("data", {"inverter": "x"}), ("read", {"inverter": "x"}),
-                    ("backup", {"inverter": "x", "name": ""}), ("delete_backup", {"backup": "x"})):
+                    ("backup", {"inverter": "x", "name": ""}), ("delete_backup", {"backup": "x"}),
+                    ("import", {"name": "", "data": {}})):
         assert await ws(k, typ, **kw) == "unauthorized"
 
 
