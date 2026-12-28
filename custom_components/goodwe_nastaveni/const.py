@@ -1,6 +1,6 @@
 DOMAIN = "goodwe_nastaveni"
 GOODWE_DOMAIN = "goodwe"
-VERZE = "0.2.0"
+VERZE = "0.2.1"
 PANEL_URL = "goodwe-nastaveni"
 STATIC_URL = f"/{DOMAIN}_static"
 REG_KONTROLA = 47000        # odpoví každý podporovaný měnič; pozná se tím mlčení od výpadku

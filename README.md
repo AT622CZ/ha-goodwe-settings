@@ -14,6 +14,7 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 - Saves backups inside Home Assistant.
 - Saves the settings to a JSON file (without the serial number) and opens it again as a template, also in another
   Home Assistant, to compare it with a different inverter. Opening a file changes nothing on the inverter.
+- Marks the settings that the available GoodWe Modbus manuals do not describe, and can list only those.
 - Reads only when you press **Read from inverter**. It creates no entities.
 - The panel is in Czech or English, by the language of your user. Only administrators can open it.
 

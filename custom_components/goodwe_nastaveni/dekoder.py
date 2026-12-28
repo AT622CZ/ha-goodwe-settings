@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 try:
-    from .katalog import SKUPINY, VELIKOST, Polozka, Podskupina
+    from .katalog import MIMO_MANUAL, SKUPINY, VELIKOST, Polozka, Podskupina
 except ImportError:   # samostatné spuštění mimo HA
-    from katalog import SKUPINY, VELIKOST, Polozka, Podskupina
+    from katalog import MIMO_MANUAL, SKUPINY, VELIKOST, Polozka, Podskupina
 
 DNY = (("Ne", "Po", "Út", "St", "Čt", "Pá", "So"), ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"))
 MESICE = (
@@ -115,12 +115,23 @@ def zakaz(s: list[int], j: int) -> str:
         (("vypnuto", "off"), ("zapnuto", "on"))[b != 0][j], f"{_cas(od)}–{_cas(do)}", _dny(dny, j)))
 
 
+def hodiny(s: list[int], j: int) -> str:
+    """Hodiny měniče: [rok a měsíc, den a hodina, minuta a sekunda]."""
+    r, m, d, h, mi, se = (x for reg in s for x in (reg >> 8, reg & 0xFF))
+    if not (1 <= m <= 12 and 1 <= d <= 31 and h < 24 and mi < 60 and se < 60):
+        return ("nenastaveno", "not set")[j]
+    den = f"{d}. {m}. {2000 + r}" if j == 0 else f"{2000 + r}-{m:02d}-{d:02d}"
+    return f"{den} {h:02d}:{mi:02d}:{se:02d}"
+
+
 def text(p: Polozka, s: list[int], j: int) -> str:
     """Hodnota pro člověka; j = 0 česky, 1 anglicky."""
     if p.typ.startswith("ROZVRH"):
         return rozvrh(s, j)
     if p.typ == "ZAKAZ":
         return zakaz(s, j)
+    if p.typ == "HODINY":
+        return hodiny(s, j)
     n = cislo(p, s)
     if p.typ == "HEX":
         return f"0x{n:04X}"
@@ -158,6 +169,7 @@ def _cast(c: Podskupina, regs: Mapping[int, int], j: int) -> dict | None:
         polozky.append({
             "adr": p.adr, "name": p.nazev[j], "text": text(p, s, j), "raw": s,
             "range": rozsah(p, j), "note": p.pozn[j] if p.pozn else None,
+            "manual": p.adr not in MIMO_MANUAL, "live": p.typ == "HODINY",
         })
     if not polozky:
         return None

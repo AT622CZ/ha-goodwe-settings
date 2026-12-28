@@ -8,7 +8,7 @@ const TXT = {
     register: "registr", range: "rozsah", never: "Z tohoto měniče se nastavení ještě nečetlo.",
     noInv: "V integraci GoodWe není žádný měnič.", nothing: "Nic neodpovídá.", readAt: "Načteno",
     askName: "Název zálohy", askDel: "Opravdu smazat", readonly: "Jen pro čtení, do měniče se nic nezapisuje.",
-    missing: "nemá", unusedTag: "nepoužívá se", count: "položek", same: "Žádné rozdíly.", diffCount: "rozdílů",
+    missing: "nemá", noManual: "mimo manuál", onlyNoManual: "Jen mimo manuál", unusedTag: "nepoužívá se", count: "položek", same: "Žádné rozdíly.", diffCount: "rozdílů",
     err: {
       unavailable: "Integrace GoodWe teď s měničem nemluví.", unsupported: "Tuhle řadu měničů panel zatím neumí.",
       no_response: "Měnič neodpověděl. Zůstaly předchozí hodnoty.", not_read: "Nejdřív načtěte nastavení.",
@@ -23,7 +23,7 @@ const TXT = {
     register: "register", range: "range", never: "The settings of this inverter have not been read yet.",
     noInv: "There is no inverter in the GoodWe integration.", nothing: "Nothing matches.", readAt: "Read",
     askName: "Backup name", askDel: "Really delete", readonly: "Read-only, nothing is written to the inverter.",
-    missing: "not present", unusedTag: "not used", count: "items", same: "No differences.", diffCount: "differences",
+    missing: "not present", noManual: "not in the manual", onlyNoManual: "Only what the manual lacks", unusedTag: "not used", count: "items", same: "No differences.", diffCount: "differences",
     err: {
       unavailable: "The GoodWe integration is not talking to the inverter now.", unsupported: "This inverter series is not supported yet.",
       no_response: "The inverter did not answer. Previous values were kept.", not_read: "Read the settings first.",
@@ -85,7 +85,7 @@ class GoodweNastaveniPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.s = { list: null, src: null, cmp: "", a: null, b: null, group: "", q: "", unused: false, diffs: false, busy: false, err: null };
+    this.s = { list: null, src: null, cmp: "", a: null, b: null, group: "", q: "", unused: false, diffs: false, noman: false, busy: false, err: null };
   }
 
   set hass(hass) {
@@ -253,7 +253,7 @@ class GoodweNastaveniPanel extends HTMLElement {
         h("button", { disabled: s.busy, onclick: () => this._open() }, t.open)),
       inv && !inv.supported ? h("p", { class: "info" }, t.err.unsupported) : inv && !inv.available ? h("p", { class: "info" }, t.err.unavailable) : null,
       s.a ? h("p", { class: "info" }, [s.a.model, s.a.firmware, `${t.readAt} ${this._time(s.a.time)}`, t.readonly].filter(Boolean).join(" · ")) : null,
-      h("div", { class: "bar" }, h("label", { class: "f" }, t.search, this._q), this._check(t.unused, "unused"), s.cmp ? this._check(t.diffs, "diffs") : null),
+      h("div", { class: "bar" }, h("label", { class: "f" }, t.search, this._q), this._check(t.unused, "unused"), this._check(t.onlyNoManual, "noman"), s.cmp ? this._check(t.diffs, "diffs") : null),
     ].filter(Boolean));
     this._body();
   }
@@ -283,20 +283,20 @@ class GoodweNastaveniPanel extends HTMLElement {
     const t = this.t, s = this.s, cmp = !!s.b;
     if (!s.a) { this._list_.replaceChildren(h("p", { class: "info" }, this._inverter ? t.never : "")); return; }
     const norm = (x) => x.toLocaleLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-    const q = norm(s.q.trim()), differs = (i) => i.a?.text !== i.b?.text;
+    const q = norm(s.q.trim()), differs = (i) => !i.live && i.a?.text !== i.b?.text;
     const groups = this._merged().map((g) => ({ ...g, parts: g.parts.filter((p) => s.unused || !p.unused).map((p) => ({
       ...p, items: p.items.filter((i) => (!q || norm(`${g.name} ${p.name} ${i.name} ${i.adr} ${i.a?.text ?? ""}`).includes(q))
-        && (!(cmp && s.diffs) || differs(i))),
+        && (!(cmp && s.diffs) || differs(i)) && (!s.noman || !i.manual)),
     })).filter((p) => p.items.length) })).filter((g) => g.parts.length);
     if (!groups.some((g) => g.key === s.group)) s.group = "";
-    const searching = !!q || (cmp && s.diffs);
+    const searching = !!q || s.noman || (cmp && s.diffs);
     const shown = searching ? groups : groups.filter((g) => g.key === (s.group || groups[0]?.key));
     const nav = searching ? null : h("nav", {}, groups.map((g) => h("button", {
       "aria-pressed": String(g.key === (s.group || groups[0].key)), onclick: () => { s.group = g.key; this._body(); },
     }, h("ha-icon", { icon: g.icon }), g.name)));
     const val = (x) => h("div", { class: x ? "v" : "v no" }, x ? x.text : t.missing);
     const row = (i) => h("div", { class: `row${cmp ? " cmp" : ""}${cmp && differs(i) ? " diff" : ""}` },
-      h("div", { class: "n" }, i.name, h("small", {}, [`${t.register} ${i.adr}`, i.range && `${t.range} ${i.range}`, i.note].filter(Boolean).join(" · "))),
+      h("div", { class: "n" }, i.name, h("small", {}, [`${t.register} ${i.adr}`, i.range && `${t.range} ${i.range}`, !i.manual && t.noManual, i.note].filter(Boolean).join(" · "))),
       val(i.a), cmp ? val(i.b) : null);
     const head = () => cmp ? h("div", { class: "row cmp head" }, h("div"), h("div", { class: "v" }, s.a.name), h("div", { class: "v" }, s.b.name)) : null;
     const all = groups.flatMap((g) => g.parts.flatMap((p) => p.items));

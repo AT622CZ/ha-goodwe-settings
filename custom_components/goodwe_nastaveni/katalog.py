@@ -1,7 +1,7 @@
 """Seznam nastavení měniče: kde leží, jak se čte a do jaké skupiny patří.
 
 Jen popis dat, nic se tu nečte ani nezapisuje. Adresy a měřítka vycházejí
-z veřejných Modbus manuálů GoodWe; popisky jsou vlastní.
+z Modbus manuálů GoodWe; co v nich není, vyjmenovává MIMO_MANUAL. Popisky jsou vlastní.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from goodwe.const import SAFETY_COUNTRIES
 T = tuple[str, str]   # (česky, anglicky)
 
 VELIKOST = {"U16": 1, "S16": 1, "U32": 2, "S32": 2, "HEX": 1, "BCD": 1, "BITY": 1, "PF": 1, "ROZVRH1": 4, "ROZVRH2": 6,
-            "ZAKAZ": 3}
+            "ZAKAZ": 3, "HODINY": 3}
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +115,24 @@ ZEME: dict[int, T] = {k: (v, v) for k, v in SAFETY_COUNTRIES.items()}
 ODEZVA: dict[int, T] = {
     0: VYP[0], 1: ("omezená rychlost změny", "gradient control"), 2: ("zpožděná odezva (PT1)", "PT1 behaviour"),
 }
+# Ze kterého výkonu se počítají procenta strmosti a rychlosti návratu.
+ZAKLAD: dict[int, T] = {
+    0: ("jmenovitý (Pn)", "rated (Pn)"), 1: ("Ps",) * 2, 2: ("Po",) * 2, 3: ("Pm",) * 2, 4: ("Pd",) * 2,
+}
+ZPUSOB_PF: dict[int, T] = {
+    0: ("podle strmosti", "by slope"), 1: ("podle koncové frekvence", "by end frequency"),
+    2: ("podle koncové a přechodové frekvence", "by end and transition frequency"),
+}
+TVAR_KRIVKY: dict[int, T] = {0: ("podle bodů", "by points"), 1: ("podle strmosti", "by slope")}
+ELEKTROMERY: dict[int, T] = {
+    0: ("jen 1, vestavěný", "meter 1 built-in only"), 1: ("jen 1, externí", "meter 1 external only"),
+    2: ("1 vestavěný, 2 externí", "meter 1 built-in, meter 2 external"),
+    3: ("1 externí, 2 externí", "meter 1 external, meter 2 external"),
+}
+PROBUZENI_POZN: T = (
+    "probudí baterii vypnutou kvůli podpětí; jen pro lithiové baterie bez jističe, na svorkách je pak asi 60 V",
+    "wakes a battery shut down by undervoltage; only for lithium batteries without a breaker, "
+    "puts about 60 V on the battery port")
 PO_VYPADKU: dict[int, T] = {
     2: ("jede dál podle posledního příkazu", "keep the last command"),
     3: ("zastaví", "stop"),
@@ -132,6 +150,8 @@ SKUPINY: list[Skupina] = [
             P(47000, ("Pracovní režim", "Work mode"), volby=REZIM),
             zap(47605, "Záložní režim", "Backup mode"),
             prom(47606, "Nejvyšší nabíjení ze sítě", "Maximum charging from grid", 0, 100, "U16"),
+            zap(47870, "Záložní režim: dobíjet i ze sítě", "Backup mode: charge from grid too",
+                ("když výkon z panelů na nabití nestačí", "when PV power is not enough to charge")),
             zap(47609, "Chytré nabíjení", "Smart charging"),
             zap(47612, "Ekonomický režim", "Eco mode"),
             zap(47613, "Přednostní prodej z FV", "Sell PV first"),
@@ -214,7 +234,7 @@ SKUPINY: list[Skupina] = [
             volt(45357, "Nejnižší napětí v ostrovu", "Minimum voltage off grid", 150, 600),
             soc(45358, "Nejnižší nabití v ostrovu", "Minimum SOC off grid"),
             P(47615, ("Omezení proudu baterie", "Battery current factor"), jed="%", roz=(0, 100)),
-            P(45359, ("Probouzení baterie", "Battery wake-up"), volby=PROBUZENI),
+            P(45359, ("Probouzení baterie", "Battery wake-up"), volby=PROBUZENI, pozn=PROBUZENI_POZN),
         ]),
         C(("Baterie 2", "Battery 2"), [
             zap(45374, "Druhá baterie", "Second battery"),
@@ -229,7 +249,7 @@ SKUPINY: list[Skupina] = [
             soc(45381, "Nejnižší nabití se sítí", "Minimum SOC on grid"),
             volt(45382, "Nejnižší napětí v ostrovu", "Minimum voltage off grid", 150, 600),
             soc(45383, "Nejnižší nabití v ostrovu", "Minimum SOC off grid"),
-            P(45384, ("Probouzení baterie", "Battery wake-up"), volby=PROBUZENI),
+            P(45384, ("Probouzení baterie", "Battery wake-up"), volby=PROBUZENI, pozn=PROBUZENI_POZN),
         ]),
         C(("Společné", "Common"), [
             P(47500, ("Ochrana nabití (SOC)", "SOC protection"), volby={0: VYP[1], 1: VYP[0]}),
@@ -332,7 +352,8 @@ SKUPINY: list[Skupina] = [
             P(45594, ("Nejnižší napětí", "Minimum voltage"), jed="V", roz=(80, 280)),
             P(45595, ("Nejvyšší frekvence", "Maximum frequency"), krok=0.01, jed="Hz", roz=(50, 65)),
             P(45596, ("Nejnižší frekvence", "Minimum frequency"), krok=0.01, jed="Hz", roz=(45, 60)),
-            P(45597, ("Prodleva před zatížením", "Delay before loading"), jed="s", roz=(10, 300)),
+            P(45597, ("Předehřev naprázdno", "Preheating without load"), jed="s", roz=(10, 300),
+              pozn=("jak dlouho generátor běží, než se zatíží", "how long the generator runs before it is loaded")),
         ], nulova_nepouzita=True),
     ]),
     S("sit", "mdi:transmission-tower", ("Síť a ochrany", "Grid protection"), [
@@ -488,41 +509,47 @@ SKUPINY: list[Skupina] = [
         ], nulova_nepouzita=True),
         C(("P(f) při nadfrekvenci (nový tvar)", "P(f) overfrequency (new format)"), [
             zap(45751, "Křivka", "Curve"),
-            P(45756, ("Strmost", "Slope"), krok=0.1, jed="% Pn/Hz", roz=(0, 1000)),
+            P(45752, ("Způsob", "Method"), volby=ZPUSOB_PF),
+            P(45756, ("Strmost", "Slope"), krok=0.1, jed="%/Hz", roz=(0, 1000)),
+            P(45755, ("Strmost: základ procent", "Slope: percent base"), volby=ZAKLAD),
             sek(45754, "Zpoždění odezvy", "Response delay", 0, 1000, 0.1),
             zap(45757, "Návratová frekvence", "Recovery frequency switch"),
             hz(45758, "Návrat pod", "Recovery below"),
             sek(45759, "Prodleva návratu", "Recovery delay", 0, 1000, 0.1),
-            P(45761, ("Rychlost návratu", "Recovery rate"), krok=0.1, jed="% Pn/min", roz=(0, 6500)),
+            P(45761, ("Rychlost návratu", "Recovery rate"), krok=0.1, jed="%/min", roz=(0, 6500)),
+            P(45765, ("Rychlost návratu: základ procent", "Recovery rate: percent base"), volby=ZAKLAD),
         ], nulova_nepouzita=True),
         C(("P(f) při podfrekvenci (nový tvar)", "P(f) underfrequency (new format)"), [
             zap(45776, "Křivka", "Curve"),
-            P(45780, ("Strmost", "Slope"), krok=0.1, jed="% Pn/Hz", roz=(0, 1000)),
+            P(45777, ("Způsob", "Method"), volby=ZPUSOB_PF),
+            P(45780, ("Strmost", "Slope"), krok=0.1, jed="%/Hz", roz=(0, 1000)),
+            P(45779, ("Strmost: základ procent", "Slope: percent base"), volby=ZAKLAD),
             sek(45778, "Zpoždění odezvy", "Response delay", 0, 1000, 0.1),
             zap(45781, "Návratová frekvence", "Recovery frequency switch"),
             hz(45782, "Návrat nad", "Recovery above"),
             sek(45783, "Prodleva návratu", "Recovery delay", 0, 1000, 0.1),
-            P(45785, ("Rychlost návratu", "Recovery rate"), krok=0.1, jed="% Pn/min", roz=(0, 6500)),
+            P(45785, ("Rychlost návratu", "Recovery rate"), krok=0.1, jed="%/min", roz=(0, 6500)),
+            P(45789, ("Rychlost návratu: základ procent", "Recovery rate: percent base"), volby=ZAKLAD),
         ], nulova_nepouzita=True),
         C(("Q(U), P(U) a cosφ (nový tvar)", "Q(U), P(U) and cosφ (new format)"), [
-            P(45571, ("Režim Q(U)", "Q(U) mode")),
+            P(45571, ("Q(U) zadání křivky", "Q(U) curve definition"), volby=TVAR_KRIVKY),
             P(45572, ("Q(U) strmost při přebuzení", "Q(U) overexcited slope"), "S16", 0.1, "Qmax/1 % Un", roz=(-200, 200)),
             P(45573, ("Q(U) strmost při podbuzení", "Q(U) underexcited slope"), "S16", 0.1, "Qmax/1 % Un", roz=(-200, 200)),
             vn(45574, "Q(U) pásmo necitlivosti", "Q(U) voltage dead band", 0, 10),
             sek(45695, "Q(U) časová konstanta", "Q(U) time constant", 0, 6000, 0.1),
             *[vn(45701 + i, f"Q(U) bod {i + 1}: napětí", f"Q(U) point {i + 1}: voltage") for i in range(4)],
-            zap(45709, "Q(U) hlídat výkon", "Q(U) power lock-in"),
+            zap(45709, "Q(U) zapínat podle výkonu", "Q(U) power lock-in"),
             *[vn(45720 + i, f"P(U) bod {i + 1}: napětí", f"P(U) point {i + 1}: voltage") for i in range(4)],
             P(45724, ("P(U) způsob odezvy", "P(U) response mode"), volby=ODEZVA),
             P(45725, ("P(U) rychlost změny", "P(U) gradient"), krok=0.1, jed="% Pn/s", roz=(0, 6500)),
             sek(45696, "P(U) časová konstanta", "P(U) time constant", 0, 6000, 0.1),
             sek(45728, "P(U) zpoždění odezvy", "P(U) response delay", 0, 1000, 0.1),
-            P(45620, ("Režim cosφ(P)", "cosφ(P) mode")),
-            P(45622, ("Režim Q(P)", "Q(P) mode")),
+            P(45620, ("cosφ(P) zadání křivky", "cosφ(P) curve definition"), volby=TVAR_KRIVKY),
+            P(45622, ("Q(P) zadání křivky", "Q(P) curve definition"), volby=TVAR_KRIVKY),
             *[cosf(45737 + i, f"cosφ(P) bod {b}", f"cosφ(P) point {b}", 0.001) for i, b in enumerate("ABCD")],
             P(45741, ("cosφ(P) bod E: výkon", "cosφ(P) point E: power"), krok=0.1, jed="% Pn", roz=(0, 110)),
             cosf(45742, "cosφ(P) bod E", "cosφ(P) point E", 0.001),
-            zap(45743, "cosφ(P) hlídat napětí", "cosφ(P) voltage lock-in"),
+            zap(45743, "cosφ(P) zapínat podle napětí", "cosφ(P) voltage lock-in"),
             vn(45733, "cosφ(P) zapnout od napětí", "cosφ(P) lock-in voltage"),
             vn(45734, "cosφ(P) vypnout pod napětím", "cosφ(P) lock-out voltage"),
             sek(45697, "cosφ(P) časová konstanta", "cosφ(P) time constant", 0, 6000, 0.1),
@@ -560,6 +587,8 @@ SKUPINY: list[Skupina] = [
         C(("Nárůst napětí (nový tvar)", "Voltage swell (new format)"), [
             zap(45871, "Překlenutí nárůstu", "Swell ride-through"),
             vn(45872, "Začátek", "Enter"), vn(45873, "Konec", "Exit"),
+            zap(45885, "Režim nulového proudu", "Zero current mode"),
+            vn(45886, "Nulový proud nad", "Zero current above", 100, 140),
             *[p for i in range(7) for p in (
                 vn(45887 + 2 * i, f"Bod {i + 1}: napětí", f"Point {i + 1}: voltage", 100, 140),
                 P(45888 + 2 * i, (f"Bod {i + 1}: čas", f"Point {i + 1}: time"), krok=10, jed="ms", roz=(0, 650000)))],
@@ -584,10 +613,14 @@ SKUPINY: list[Skupina] = [
     ]),
     S("mereni", "mdi:meter-electric", ("Měření a komunikace", "Metering and communication"), [
         C(("Elektroměr", "Meter"), [
-            P(47456, ("Převod měřicích traf", "CT ratio")),
+            P(47456, ("Převod měřicích traf, elektroměr 1", "CT ratio, meter 1")),
+            P(47479, ("Převod měřicích traf, elektroměr 2", "CT ratio, meter 2")),
             zap(47015, "Obrácený směr proudového trafa", "Reversed CT"),
-            P(47464, ("Zapojení elektroměru", "Meter setup code")),
-            P(50091, ("Umístění elektroměru", "Meter location code")),
+            P(47464, ("Rozmístění elektroměrů", "Meter layout"), volby=ELEKTROMERY),
+            P(50091, ("Rozmístění zjištěné měničem", "Layout detected by the inverter"), volby=ELEKTROMERY),
+        ]),
+        C(("Hodiny", "Clock"), [
+            P(45200, ("Čas měniče při čtení", "Inverter time when read"), "HODINY"),
         ]),
         C(("Komunikace", "Communication"), [
             P(45132, ("Rychlost RS485", "RS485 baud rate"), "U32", jed="Bd", roz=(9600, 115200)),
@@ -595,7 +628,7 @@ SKUPINY: list[Skupina] = [
             zap(47040, "Modbus TCP přes Wi‑Fi", "Modbus TCP over Wi-Fi"),
             zap(47005, "Ukládání dat", "Data logging"),
             P(47006, ("Interval odesílání dat", "Data upload interval"), krok=5, jed="s", roz=(10, 1280)),
-            zap(47010, "Dálkové vypnutí (DRED)", "Remote shutdown (DRED)"),
+            zap(47010, "Dálkové vypnutí, DRED a RCR", "Remote shutdown, DRED and RCR"),
             zap(47038, "Pamatovat si stav vypnutí", "Remember stopped state"),
         ]),
         C(("Dálkové omezení výkonu (RCR, EnWG 14a)", "Remote power limiting (RCR, EnWG 14a)"), [
@@ -603,20 +636,33 @@ SKUPINY: list[Skupina] = [
                 0: ("4 vstupy RCR", "4 RCR inputs"), 1: ("3 vstupy RCR a EnWG 14a", "3 RCR inputs and EnWG 14a")}),
             P(47877, ("Limit dodávky na vstupu DI2", "Export limit on input DI2"), jed="%", roz=(0, 100)),
             P(47878, ("Limit dodávky na vstupu DI3", "Export limit on input DI3"), jed="%", roz=(0, 100)),
-            w(47875, "Limit odběru na vstupu DI4", "Import limit on input DI4", "U32", (0, 4200)),
+            w(47875, "Limit odběru na vstupu DI4", "Import limit on input DI4", "U32", (0, 4200),
+              ("německé pravidlo EnWG 14a, platí pro nabíjení baterie ze sítě",
+               "German rule EnWG 14a, applies to charging the battery from the grid")),
+        ]),
+    ]),
+    S("nezname", "mdi:help-circle-outline", ("Neznámé", "Unknown"), [
+        C(("Registry s neznámým významem (surově)", "Registers of unknown meaning (raw)"), [
+            P(a, (f"Registr {a}", f"Register {a}")) for a in (45598, 47507, 47513, 47616, 47761, 49252)
         ]),
     ]),
 ]
 
+# Položky, které v dostupných Modbus manuálech nejsou (rozsahy od–do, platí jen pro položky katalogu).
+MIMO_MANUAL: frozenset[int] = frozenset(a for od, do in (
+    (45270, 45270), (45287, 45287), (45300, 45309), (45359, 45359), (45384, 45384), (45597, 46900),
+    (47010, 47010), (47456, 47504), (47507, 47507), (47513, 47513), (47617, 47617), (47745, 50091),
+) for a in range(od, do + 1))
+
 # Jak se paměť čte. Měnič odpovídá jen na bloky, které zná celé, proto jsou to
 # bloky ověřené na skutečných měničích, ne libovolné rozsahy.
 SPOLECNE: list[tuple[int, int]] = [
-    (45132, 2), (45244, 3), (45250, 8), (45263, 4), (45270, 1), (45275, 8), (45287, 1), (45288, 1), (45291, 1), (45292, 2),
+    (45132, 2), (45200, 3), (45244, 3), (45250, 8), (45263, 4), (45270, 1), (45275, 8), (45287, 1), (45288, 1), (45291, 1), (45292, 2),
     (45304, 2),
     (45350, 10), (45374, 10), (45384, 1), (45400, 27), (45417, 16), (45433, 66), (45499, 20), (45520, 2),
     (45526, 13), (45539, 20), (45571, 4), (46900, 1),
     (47000, 1), (47005, 3), (47010, 1), (47015, 1), (47017, 1), (47038, 3), (47500, 1), (47504, 11),
-    (47515, 16), (47531, 8), (47542, 5),
+    (47513, 1), (47515, 16), (47531, 8), (47542, 5), (47616, 1),
 ]
 # starší platforma (205): na neznámé registry mlčí, proto jen to, na co odpovídá
 BLOKY_205 = SPOLECNE + [
@@ -628,8 +674,8 @@ BLOKY_745 = SPOLECNE + [
     (45728, 1), (45733, 11),
     (45751, 15), (45776, 14), (45800, 2), (45818, 3), (45825, 5), (45834, 4), (45838, 3),
     (45846, 8), (45854, 14), (45871, 3), (45879, 8), (45887, 14), (45920, 14),
-    (47456, 1), (47464, 1), (47547, 48), (47595, 24), (47743, 1), (47744, 1), (47745, 18),
-    (47832, 2), (47834, 6), (47840, 30), (47874, 5), (47897, 1), (49250, 1), (50091, 1),
+    (47456, 1), (47464, 1), (47479, 1), (47547, 48), (47595, 24), (47743, 1), (47744, 1), (47745, 18),
+    (47832, 2), (47834, 6), (47840, 30), (47870, 1), (47874, 5), (47897, 1), (49250, 1), (49252, 1), (50091, 1),
 ]
 
 

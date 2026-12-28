@@ -66,6 +66,23 @@ def test_nove_polozky():
     }
 
 
+def test_vyznam_a_manual():
+    h = hodnoty({
+        45200: 0x1A0C, 45201: 0x1C13, 45202: 0x2223, 47464: 1, 50091: 3, 47479: 0, 47870: 1, 45752: 1, 45755: 0,
+        45765: 4, 45571: 1, 45885: 1, 45886: 1200, 47513: 1, 45400: 2700, 45756: 400,
+    })
+    assert {a: i["text"] for a, i in h.items()} == {
+        45200: "28. 12. 2026 19:34:35", 47464: "jen 1, externí", 50091: "1 externí, 2 externí", 47479: "0",
+        47870: "zapnuto", 45752: "podle koncové frekvence", 45755: "jmenovitý (Pn)", 45765: "Pd",
+        45571: "podle strmosti", 45885: "zapnuto", 45886: "120,0 % Un", 47513: "1", 45400: "270,0 V",
+        45756: "40,0 %/Hz",
+    }
+    assert h[45200]["live"] and not h[45400]["live"]
+    assert h[45400]["manual"] and h[45200]["manual"] and not h[47870]["manual"] and not h[45756]["manual"]
+    assert hodnoty({45200: 0, 45201: 0, 45202: 0})[45200]["text"] == "nenastaveno"
+    assert hodnoty({45200: 0x1A0C, 45201: 0x1C13, 45202: 0x2223}, False)[45200]["text"] == "2026-12-28 19:34:35"
+
+
 def test_nepouzite_a_starsi_tvar():
     casti = lambda r: {c["name"]: c["unused"] for s in prehled(r, False) for c in s["parts"]}
     assert casti({45838: 0, 45852: 0}) == {"Voltage dip (new format)": True}
