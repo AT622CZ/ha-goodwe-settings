@@ -179,6 +179,11 @@ SKUPINY: list[Skupina] = [
             zap(45542, "Pevný jalový výkon", "Fixed reactive power"),
             zap(45543, "Pevný činný výkon", "Fixed active power"),
         ], nulova_nepouzita=True),
+        C(("Vyrovnání napětí fází", "Unbalance phase voltage"), [
+            # Při nesymetrii sítě přelévá výkon na méně zatížené fáze.
+            zap(45304, "Vyrovnání napětí fází", "Unbalance phase voltage"),
+            volt(45305, "Prahové napětí", "Voltage threshold", 230, 300),
+        ]),
     ]),
     S("baterie", "mdi:battery-charging", ("Baterie", "Battery"), [
         C(("Baterie 1", "Battery 1"), [
@@ -239,6 +244,7 @@ SKUPINY: list[Skupina] = [
             P(45292, ("Hlídání svodového proudu", "Leakage current check"),
               volby={0: ("zapnuto", "on"), 1: ("vypnuto", "off")}),
             zap(45293, "Hlídání přepěťové ochrany", "Surge protector monitoring"),
+            zap(45270, "Detekce oblouku (AFCI)", "Arc fault detection (AFCI)"),
             P(45279, ("Koeficient hlídání stejnosměrné složky", "DC component check factor"), roz=(1, 20)),
         ]),
     ]),
@@ -518,7 +524,8 @@ SKUPINY: list[Skupina] = [
 # Jak se paměť čte. Měnič odpovídá jen na bloky, které zná celé, proto jsou to
 # bloky ověřené na skutečných měničích, ne libovolné rozsahy.
 SPOLECNE: list[tuple[int, int]] = [
-    (45132, 2), (45244, 3), (45250, 8), (45263, 4), (45275, 8), (45288, 1), (45291, 1), (45292, 2),
+    (45132, 2), (45244, 3), (45250, 8), (45263, 4), (45270, 1), (45275, 8), (45288, 1), (45291, 1), (45292, 2),
+    (45304, 2),
     (45350, 10), (45374, 10), (45400, 27), (45417, 16), (45433, 66), (45499, 20), (45520, 2),
     (45526, 13), (45539, 20), (45571, 4),
     (47000, 1), (47005, 3), (47010, 1), (47015, 1), (47017, 1), (47038, 3), (47500, 1), (47504, 11),
