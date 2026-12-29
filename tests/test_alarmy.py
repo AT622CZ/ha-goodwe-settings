@@ -151,3 +151,30 @@ async def test_all(hass):
         assert await hass.config_entries.async_unload(ent.entry_id)
     for i in(ea,eb): i.runtime_data.inverter._protocol._close_transport()
     ta.close();tb.close()
+
+
+async def test_zalozka_v_panelu(hass, hass_ws_client, hass_read_only_access_token):
+    recs = [etu(i, 1_790_000_000 + i * 60, 1 << 9) for i in range(3)]
+    _, _, tr = await setup(hass, "etu", recs, "FVE", "9010KETU00000001")
+    hass.config.components.update({"frontend", "panel_custom"})
+    e = MockConfigEntry(domain="goodwe_nastaveni")
+    e.add_to_hass(hass)
+    with patch("homeassistant.components.panel_custom.async_register_panel", AsyncMock()):
+        assert await hass.config_entries.async_setup(e.entry_id)
+    h = hass.config_entries.async_entries("goodwe_nastaveni")[0].runtime_data[0]
+    await until(hass, lambda: h.nacteno)
+    k = await hass_ws_client(hass)
+
+    async def ws(kl, **kw):
+        await kl.send_json_auto_id({"type": "goodwe_nastaveni/alarms", **kw})
+        r = await kl.receive_json()
+        return r["result"] if r["success"] else r["error"]["code"]
+
+    a = await ws(k, inverter=h.goodwe_id)
+    assert len(a["records"]) == 3 and a["error"] is None and a["read"] and a["records"][0]["time"] > a["records"][1]["time"]
+    assert "9010KETU" not in str(a)
+    pred = h.nacteno
+    assert (await ws(k, inverter=h.goodwe_id, read=True))["error"] is None and h.nacteno > pred
+    assert await ws(k, inverter="x") == "no_alarms"
+    assert await ws(await hass_ws_client(hass, hass_read_only_access_token), inverter=h.goodwe_id) == "unauthorized"
+    tr.close()

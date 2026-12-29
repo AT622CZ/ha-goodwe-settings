@@ -169,6 +169,8 @@ POZN_STARSI: dict[int, T] = {
     47605: ("tento měnič ho nepoužívá, zapíná se volbou „záložní“ v pracovním režimu",
             "not used by this inverter, choose \"backup\" in the work mode instead"),
 }
+KAPACITA_POZN: T = ("není změřená, zapisuje se spolu s výběrem baterie",
+                    "not measured, written together with the battery selection")
 MEZ_POZN: T = ("patří k typu baterie, samostatnou změnu některé měniče nepřijmou",
                "belongs to the battery type, some inverters do not take a separate change")
 
@@ -255,7 +257,7 @@ SKUPINY: list[Skupina] = [
         C(("Baterie 1", "Battery 1"), [
             P(47514, ("Protokol baterie", "Battery protocol"), "HEX"),
             P(47504, ("Číslo typu baterie", "Battery type index")),
-            P(45350, ("Kapacita", "Capacity"), jed="Ah"),
+            P(45350, ("Kapacita", "Capacity"), jed="Ah", pozn=KAPACITA_POZN),
             P(45351, ("Počet modulů", "Number of modules")),
             volt(45352, "Nejvyšší nabíjecí napětí", "Maximum charge voltage", 150, 600, MEZ_POZN),
             P(45353, ("Nejvyšší nabíjecí proud", "Maximum charge current"), krok=0.1, jed="A", roz=(0, 100)),
@@ -272,7 +274,7 @@ SKUPINY: list[Skupina] = [
             zap(45374, "Druhá baterie", "Second battery"),
             P(47618, ("Protokol baterie", "Battery protocol"), "HEX"),
             P(47617, ("Číslo typu baterie", "Battery type index")),
-            P(45375, ("Kapacita", "Capacity"), jed="Ah"),
+            P(45375, ("Kapacita", "Capacity"), jed="Ah", pozn=KAPACITA_POZN),
             P(45376, ("Počet modulů", "Number of modules")),
             volt(45377, "Nejvyšší nabíjecí napětí", "Maximum charge voltage", 150, 600, MEZ_POZN),
             P(45378, ("Nejvyšší nabíjecí proud", "Maximum charge current"), krok=0.1, jed="A", roz=(0, 100)),

@@ -49,7 +49,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         module_url=f"{STATIC_URL}/panel.js?v={VERZE}",
         require_admin=True,
     )
-    entry.runtime_data = await alarmy.async_priprav(hass, entry)
+    entry.runtime_data = spravce.hlidaci = await alarmy.async_priprav(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     for h in entry.runtime_data:
         h.async_start(entry)

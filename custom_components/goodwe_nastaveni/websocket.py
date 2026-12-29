@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
+from .alarmy.entita import popis
 from .akce import HODINY, HODINY_NAZEV, PRIKAZY
 from .const import DOMAIN
 from .dekoder import prehled, zmena
@@ -187,11 +188,28 @@ async def ws_battery_confirm(spravce: Spravce, msg: dict) -> dict:
     return await spravce.zapisy.async_potvrd_baterii(msg["inverter"], msg["change"], msg["variant"])
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/alarms", vol.Required("inverter"): str, vol.Optional("read", default=False): bool,
+})
+@_prikaz
+async def ws_alarms(spravce: Spravce, msg: dict) -> dict:
+    """Historie alarmů z paměti HA; read=True se nejdřív zeptá měniče na nové."""
+    h = next((h for h in spravce.hlidaci if h.goodwe_id == msg["inverter"]), None)
+    if h is None:
+        raise Chyba("no_alarms")
+    if msg["read"]:
+        await h.async_obnov()
+    return {
+        "read": h.nacteno.isoformat() if h.nacteno else None, "error": h.chyba, "day": len(h.za_24h()),
+        "records": [popis(z) for z in h.zaznamy],
+    }
+
+
 @callback
 def async_registruj(hass: HomeAssistant) -> None:
     for c in (
         ws_list, ws_data, ws_read, ws_backup, ws_import, ws_delete, ws_unlock, ws_write, ws_history, ws_undo,
-        ws_command, ws_apply,
+        ws_command, ws_apply, ws_alarms,
         ws_battery_list, ws_battery_select, ws_battery_confirm,
     ):
         websocket_api.async_register_command(hass, c)

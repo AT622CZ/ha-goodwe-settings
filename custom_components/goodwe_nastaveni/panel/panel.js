@@ -46,6 +46,8 @@ const TXT = {
     batFound: "Baterie odpovídá, počet modulů:", batSilent: "Baterie se do půl minuty neozvala. Typ je zapsaný, meze ne. Zkontrolujte kabel a výběr, nebo vraťte původní baterii.",
     batNoVariant: "Baterie odpovídá, ale seznam pro tento počet modulů nemá hodnoty. Meze zůstaly beze změny.", batUndo: "Vrátit původní baterii",
     batCols: ["Kapacita", "Nabíjení", "Vybíjení", "Nejnižší nabití se sítí", "Nejnižší nabití v ostrovu"],
+    tabs: { settings: "Nastavení", alarms: "Alarmy" }, alarmRead: "Načíst nové", alarmDay: "Za 24 hodin", alarmTotal: "v paměti měniče", alarmAll: "Vše", alarmNone: "Žádný alarm.",
+    alarmEnd: "konec", alarmMode: "režim měniče:", alarmError: "Poslední čtení se nepovedlo:", cat: { fault: "Porucha", battery: "Baterie", grid: "Síť", info: "Informace" },
     missing: "nemá", noManual: "mimo manuál", onlyNoManual: "Jen mimo manuál", unusedTag: "nepoužívá se", count: "položek", same: "Žádné rozdíly.", diffCount: "rozdílů",
     err: {
       unavailable: "Integrace GoodWe teď s měničem nemluví.", unsupported: "Tuhle řadu měničů panel zatím neumí.",
@@ -53,6 +55,7 @@ const TXT = {
       too_many: "Záloh je moc, nějakou smažte.", bad_file: "Tohle není soubor s nastavením z tohoto panelu.", locked: "Zápis je zamčený, odemkněte ho znovu.",
       old_panel: "Integrace se aktualizovala, otevřená je ale starší stránka. Zavři aplikaci úplně a otevři ji znovu.",
       changed: "Hodnota se mezitím v měniči změnila, nic se nezapsalo. Teď je vidět ta současná.", bad_value: "Tahle hodnota není povolená.", not_writable: "Tohle měnič zapsat neumí.", not_found: "Položka už neexistuje.", not_loaded: "Integrace není spuštěná.",
+      no_alarms: "Alarmy tohoto měniče se nečtou. Po přidání měniče načti integraci znovu, samostatnou integraci alarmů vypni.",
     },
   },
   en: {
@@ -101,6 +104,8 @@ const TXT = {
     batFound: "The battery answers, number of modules:", batSilent: "The battery did not answer within half a minute. The type is written, the limits are not. Check the cable and the selection, or restore the original battery.",
     batNoVariant: "The battery answers, but the list has no values for this number of modules. The limits were left unchanged.", batUndo: "Restore original battery",
     batCols: ["Capacity", "Charging", "Discharging", "Minimum SOC on grid", "Minimum SOC off grid"],
+    tabs: { settings: "Settings", alarms: "Alarms" }, alarmRead: "Read new", alarmDay: "Last 24 hours", alarmTotal: "in the inverter memory", alarmAll: "All", alarmNone: "No alarms.",
+    alarmEnd: "ended", alarmMode: "inverter mode:", alarmError: "The last read failed:", cat: { fault: "Fault", battery: "Battery", grid: "Grid", info: "Information" },
     missing: "not present", noManual: "not in the manual", onlyNoManual: "Only what the manual lacks", unusedTag: "not used", count: "items", same: "No differences.", diffCount: "differences",
     err: {
       unavailable: "The GoodWe integration is not talking to the inverter now.", unsupported: "This inverter series is not supported yet.",
@@ -108,6 +113,7 @@ const TXT = {
       too_many: "Too many backups, delete some.", bad_file: "This is not a settings file from this panel.", locked: "Writing is locked, unlock it again.",
       old_panel: "The integration was updated but this page is older. Close the app completely and open it again.",
       changed: "The value in the inverter changed meanwhile, nothing was written. The current one is shown now.", bad_value: "This value is not allowed.", not_writable: "The inverter cannot write this.", not_found: "The item no longer exists.", not_loaded: "The integration is not running.",
+      no_alarms: "Alarms of this inverter are not being read. Reload the integration after adding an inverter and disable the separate alarms integration.",
     },
   },
 };
@@ -152,6 +158,14 @@ section h2 small { font-weight:400; color:var(--secondary-text-color); margin-le
 .lock span { flex:1 1 220px; }
 .v button, .hist button { padding:4px 10px; font-size:13px; margin-left:10px; }
 .done { padding:10px 14px; border-radius:8px; margin-bottom:12px; border:1px solid var(--success-color, #43a047); }
+.tabs { display:flex; gap:4px; margin-bottom:16px; border-bottom:1px solid var(--divider-color); }
+.tabs button { border:0; border-radius:0; background:none; padding:10px 16px; border-bottom:3px solid transparent; }
+.tabs button[aria-selected=true] { border-bottom-color:var(--primary-color); font-weight:500; }
+.alarm { display:grid; grid-template-columns:24px minmax(0,1fr); gap:12px; padding:10px 16px; font-size:14px; }
+.alarm + .alarm { border-top:1px solid var(--divider-color); }
+.alarm small { display:block; color:var(--secondary-text-color); font-size:12px; margin-top:2px; overflow-wrap:anywhere; }
+.alarm ha-icon { color:var(--secondary-text-color); } .alarm.fault ha-icon { color:var(--error-color, #db4437); }
+.alarm.battery ha-icon { color:var(--warning-color, #ffa600); }
 .hist { display:flex; gap:12px; justify-content:space-between; align-items:center; padding:9px 16px; }
 .hist + .hist { border-top:1px solid var(--divider-color); }
 .hist div { min-width:0; overflow-wrap:anywhere; font-size:14px; }
@@ -203,7 +217,7 @@ class GoodweNastaveniPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.s = { list: null, src: null, cmp: "", a: null, b: null, group: "", q: "", unused: false, diffs: false, noman: false, busy: false, err: null, done: null, until: 0, hist: null, bats: null, sel: new Set() };
+    this.s = { list: null, src: null, cmp: "", a: null, b: null, group: "", q: "", unused: false, diffs: false, noman: false, busy: false, err: null, done: null, until: 0, hist: null, bats: null, sel: new Set(), tab: "settings", al: null, alInv: null, alCat: "" };
   }
 
   set hass(hass) {
@@ -283,9 +297,10 @@ class GoodweNastaveniPanel extends HTMLElement {
 
   _minutes() { return `${Math.max(1, Math.ceil((this.s.until - Date.now()) / 60000))} ${this.t.min}`; }
 
-  disconnectedCallback() { clearInterval(this._tick); }
+  disconnectedCallback() { clearInterval(this._tick); clearInterval(this._alTick); }
   connectedCallback() {
     if (this._hass && this.s.list) this._list().catch((e) => { if (e?.code === "old_panel") this._do(() => { throw e; }); });
+    if (this._hass && this.s.tab === "alarms") this._alarmTab();
     if (this._hass && this.s.until) this._setLock(Math.max(0, (this.s.until - Date.now()) / 1000));
   }
 
@@ -577,6 +592,72 @@ class GoodweNastaveniPanel extends HTMLElement {
       this._btns(h("button", { onclick: () => d.close() }, t.cancel), go));
   }
 
+  // --- alarmy --------------------------------------------------------------
+
+  _tab(tab) {
+    if (tab === this.s.tab) return;
+    clearInterval(this._alTick);
+    this.s.tab = tab; this.s.err = null; this.s.done = null;
+    if (tab === "alarms") {
+      this.s.alInv = this._inverter || this.s.alInv || this.s.list.inverters[0]?.id || null;
+      this._alarmTab();
+    }
+    this._render();
+  }
+
+  // otevřená záložka se sama obnovuje z paměti HA, měniče se neptá
+  _alarmTab() {
+    clearInterval(this._alTick);
+    this._alTick = setInterval(() => { if (!this.s.busy) this._alarms(false, true); }, 60000);
+    this._alarms(false);
+  }
+
+  async _alarms(read, quiet) {
+    const inverter = this.s.alInv;
+    if (!inverter) return;
+    try {
+      const al = await this._ws("alarms", { inverter, read });
+      if (inverter !== this.s.alInv) return;
+      if (quiet && JSON.stringify(al) === JSON.stringify(this.s.al)) return;
+      this.s.al = al; this.s.err = null;
+    } catch (e) {
+      if (quiet || inverter !== this.s.alInv) return;
+      this.s.al = null; this.s.err = this._error(e);
+    }
+    if (this.s.tab === "alarms") this._render();
+  }
+
+  _tabs() {
+    return h("div", { class: "tabs", role: "tablist" }, Object.entries(this.t.tabs).map(([k, n]) =>
+      h("button", { role: "tab", "aria-selected": String(k === this.s.tab), onclick: () => this._tab(k) }, n)));
+  }
+
+  _alarmView(err) {
+    const t = this.t, s = this.s, a = s.al, icons = { fault: "mdi:alert-octagon", battery: "mdi:battery-alert", grid: "mdi:transmission-tower", info: "mdi:information-outline" };
+    const pick = h("select", { onchange: (e) => { s.alInv = e.target.value; s.al = null; s.alCat = ""; this._render(); this._alarms(false); } },
+      s.list.inverters.map((i) => h("option", { value: i.id }, i.name)));
+    pick.value = s.alInv || "";
+    const cats = Object.keys(t.cat).map((c) => [c, a ? a.records.filter((z) => z.category === c).length : 0]).filter(([, n]) => n);
+    if (s.alCat && !cats.some(([c]) => c === s.alCat)) s.alCat = "";
+    const chip = (c, n) => h("button", { "aria-pressed": String(c === s.alCat), onclick: () => { s.alCat = c; this._render(); } }, n);
+    this._top.replaceChildren(...[this._tabs(), err,
+      h("div", { class: "bar" }, h("label", { class: "f" }, t.inverter, pick),
+        h("button", { class: "hl", disabled: !!s.busy || !a, onclick: async () => {
+          s.busy = "alarms"; this._render();
+          await this._alarms(true);
+          s.busy = false; this._render();
+        } }, s.busy === "alarms" ? t.reading : t.alarmRead)),
+      a ? h("p", { class: "info" }, [`${t.alarmDay}: ${a.day}`, `${a.records.length} ${t.alarmTotal}`, a.read && `${t.readAt} ${this._time(a.read)}`].filter(Boolean).join(" · ")) : null,
+      a?.error ? h("div", { class: "err", role: "alert" }, `${t.alarmError} ${a.error}`) : null,
+      cats.length > 1 ? h("nav", {}, chip("", t.alarmAll), cats.map(([c, n]) => chip(c, `${t.cat[c]} (${n})`))) : null,
+    ].filter(Boolean));
+    const list = a ? a.records.filter((z) => !s.alCat || z.category === s.alCat) : [];
+    this._list_.replaceChildren(...(!a ? [] : list.length ? [h("section", {}, list.map((z) => h("div", { class: `alarm ${z.category}` },
+      h("ha-icon", { icon: icons[z.category], title: t.cat[z.category] }),
+      h("div", {}, z.name, h("small", {}, [this._time(z.time), z.end && `${t.alarmEnd} ${this._time(z.end)}`, t.cat[z.category], z.mode && `${t.alarmMode} ${z.mode}`, z.temperature !== undefined && `${z.temperature} °C`, z.code].filter(Boolean).join(" · ")),
+        z.cause ? h("small", {}, z.cause) : null))))] : [h("p", { class: "info" }, t.alarmNone)]));
+  }
+
   get _inverter() { return this.s.src?.startsWith("inverter:") ? this.s.src.slice(9) : null; }
 
   _read(done) {
@@ -682,10 +763,11 @@ class GoodweNastaveniPanel extends HTMLElement {
     if (!s.list.inverters.length && !s.list.backups.length) {
       this._top.replaceChildren(h("p", { class: "info" }, t.noInv)); this._list_.replaceChildren(); return;
     }
+    if (s.tab === "alarms") { this._alarmView(err); return; }
     const pick = (key) => (v) => { s[key] = v; if (key === "cmp" && !v) s.diffs = false; this._do(() => this._load()); };
     const inv = s.list.inverters.find((i) => i.id === this._inverter);
     this._top.replaceChildren(...[
-      err,
+      this._tabs(), err,
       h("div", { class: "bar" }, this._select(t.show, s.src, pick("src")), this._select(t.compare, s.cmp, pick("cmp"), t.none)),
       h("div", { class: "bar" },
         this._inverter ? h("button", { class: "hl", disabled: !!s.busy || !inv?.available || !inv?.supported, onclick: () => this._read() }, s.busy === true ? t.reading : t.read) : null,

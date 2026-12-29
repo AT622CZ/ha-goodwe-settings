@@ -62,7 +62,7 @@ be changed only as your grid operator requires.
 
 ## Alarm history
 
-The list the vendor app shows on its *Alarm* tab, read locally and without the cloud. Alarm names are in English or
+The list the vendor app shows on its *Alarm* tab, on the *Alarms* tab of the panel and in entities. Read locally and without the cloud. Alarm names are in English or
 Czech, by the language of Home Assistant. Each inverter gets a device with these entities:
 
 | Entity | Meaning |
@@ -75,9 +75,6 @@ Czech, by the language of Home Assistant. Each inverter gets a device with these
 | `sensor` Last read | when the history was last read successfully |
 | `event` Last reported alarm | when a new alarm last arrived; type `fault` / `battery` / `grid` / `info`; attributes `text`, `count`, `inverter`, `records` |
 | `button` Reload history | reads the whole memory again |
-
-A new alarm is picked up within about a minute when the current error code changes,
-otherwise within an hour.
 
 A new alarm is picked up within about a minute when the current error code changes, otherwise within an hour.
 *Last reported alarm* stays *Unknown* until a new alarm arrives, so old ones do not trigger automations.
@@ -171,5 +168,5 @@ a uložit zálohu. Nastavení uloží do souboru a otevře ho jako šablonu i pr
 dokud ho správce neodemkne; každá změna se potvrzuje, ověřuje zpětným přečtením a jde vrátit.
 Umí i rozvrhy, pracovní režim, hodiny měniče a přenos vybraných rozdílů ze šablony do jiného měniče. Potřebuje běžící integraci GoodWe.
 
-K tomu čte historii alarmů z paměti měničů do entit (dřív samostatná integrace GoodWe alarms). Kdo ji má, ať ji v HA
+K tomu čte historii alarmů z paměti měničů do záložky Alarmy v panelu a do entit (dřív samostatná integrace GoodWe alarms). Kdo ji má, ať ji v HA
 vypne a tuhle integraci znovu načte: entity převezme i s historií. Potom jde stará odebrat.

@@ -59,6 +59,7 @@ class Spravce:
         self._cte: set[str] = set()
         self.data: dict = {"cteni": {}, "zalohy": {}, "mlci": {}, "historie": {}}
         self.baterie: dict = {}
+        self.hlidaci = []        # hlídači alarmů, doplní se při startu integrace
         self.zapisy = None       # Zapisovac, doplní se při startu integrace
 
     async def async_nacti_ulozene(self) -> None:
