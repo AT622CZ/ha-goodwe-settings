@@ -204,7 +204,7 @@ async def test_jen_spravce(hass, hass_ws_client, hass_read_only_access_token):
                     ("import", {"name": "", "data": {}}), ("unlock", {"inverter": "x", "unlock": True}),
                     ("write", {"inverter": "x", "item": "47510", "value": 1, "seen": [0]}),
                     ("undo", {"inverter": "x", "change": "x"}), ("history", {"inverter": "x"}),
-                    ("battery_list", {"inverter": "x"}), ("battery_import", {"data": {}}),
+                    ("battery_list", {"inverter": "x"}),
                     ("battery_select", {"inverter": "x", "input": 1, "maker": None, "series": None}),
                     ("battery_confirm", {"inverter": "x", "change": "x", "variant": 0})):
         assert await ws(k, typ, **kw) == "unauthorized"
@@ -310,29 +310,22 @@ async def test_zapis_potize(hass, hass_ws_client):
     assert await zapis(3) == "locked"
 
 
-SEZNAM = {"lists": {"205": [], "745": [
+SEZNAM = {"205": [], "745": [
     {"name": "Alfa", "ett": True, "series": [
         {"name": "Věž", "index": 448, "protocol": 292, "variants": [
             ["T5", 5, 50, 288, 25, 210, 25, 90, 80, 0, 1], ["T6", 6, 50, 345.6, 25, 252, 25, 90, 80, 0, 1]]}]},
     {"name": "Beta", "ett": False, "series": [
         {"name": "B", "index": 448, "protocol": 261, "variants": [["B6", 6, 50, 340, 25, 250, 25, 90, 90, 0, 1]]}]},
-]}}
+]}
 
 
 async def test_vyber_baterie(hass, hass_ws_client):
     puvodni = {47514: 511, 47504: 510, 45350: 32, 45351: 6, 45352: 500, 45353: 2764, 45354: 500, 45355: 500, 45356: 10,
                45357: 2764, 45358: 10, 47531: 0, 47532: 10, 47617: 448, 47618: 261, 45376: 6}
     inv = Inv("95000ETT00000001", dict(puvodni))
-    _, (i,) = await spust(hass, inv)
+    with patch("custom_components.goodwe_nastaveni.baterie.nacti", return_value=SEZNAM):
+        _, (i,) = await spust(hass, inv)
     k = await hass_ws_client(hass)
-    for spatne in ({}, {"lists": {}}, {"lists": {"205": [], "745": []}},
-                   {"lists": {"205": [], "745": [{"name": "x", "series": [
-                       {"name": "y", "index": 1, "protocol": 288, "variants": SEZNAM["lists"]["745"][0]["series"][0]["variants"]}]}]}},
-                   {"lists": {"205": [], "745": [{"name": "x", "series": [
-                       {"name": "y", "index": 1, "protocol": 2, "variants": [["T5", 5, 50, 288, 25, 210, 25, 190, 80, 0, 1]]}]}]}}):
-        assert await ws(k, "battery_import", data=spatne) == "bad_file"
-    assert await ws(k, "battery_import", data=SEZNAM) == {"series": 2}
-
     vyber = {"inverter": i, "input": 1, "maker": 0, "series": 0}
     assert await ws(k, "battery_select", **vyber) == "locked"
     await ws(k, "unlock", inverter=i, unlock=True)
@@ -385,3 +378,22 @@ async def test_automaticke_zalohy(hass, hass_ws_client):
     for _ in range(7):
         await ws(k, "unlock", inverter=i, unlock=True)
     assert len((await ws(k, "list"))["backups"]) == 5
+
+
+def test_seznam_baterii():
+    from custom_components.goodwe_nastaveni import baterie as B
+    seznam = B.nacti()
+    assert set(seznam) == {"205", "745"}
+    for vyr in (v for s in seznam.values() for v in s):
+        assert vyr["name"] and isinstance(vyr["ett"], bool)
+        assert len({r["name"] for r in vyr["series"]}) == len(vyr["series"])
+        for r in vyr["series"]:
+            assert 0 < r["index"] < 1000 and r["index"] != B.BEZ_INDEX
+            assert r["protocol"] not in (288, 262, B.BEZ_PROTOKOL) and r["variants"]
+            for v in r["variants"]:
+                nazev, moduly, ah, nab_v, nab_a, vyb_v, vyb_a, *procenta = v
+                assert nazev and type(moduly) is int and type(ah) is int and moduly > 0 and ah > 0
+                assert 40 <= vyb_v <= nab_v <= 1500 and nab_a > 0 and vyb_a > 0
+                assert len(procenta) == 4 and all(0 <= x <= 100 for x in procenta)
+                for _, h in B.zapisy_mezi(1, v):
+                    assert all(type(x) is int and 0 <= x <= 0xFFFF for x in h)

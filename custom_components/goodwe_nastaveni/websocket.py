@@ -142,14 +142,6 @@ async def ws_battery_list(spravce: Spravce, msg: dict) -> dict:
 
 
 @websocket_api.websocket_command({
-    vol.Required("type"): f"{DOMAIN}/battery_import", vol.Required("data"): dict,
-})
-@_prikaz
-async def ws_battery_import(spravce: Spravce, msg: dict) -> dict:
-    return {"series": await spravce.async_nacti_baterie(msg["data"])}
-
-
-@websocket_api.websocket_command({
     vol.Required("type"): f"{DOMAIN}/battery_select", vol.Required("inverter"): str, vol.Required("input"): int,
     vol.Required("maker"): vol.Any(int, None), vol.Required("series"): vol.Any(int, None),
 })
@@ -172,6 +164,6 @@ async def ws_battery_confirm(spravce: Spravce, msg: dict) -> dict:
 def async_registruj(hass: HomeAssistant) -> None:
     for c in (
         ws_list, ws_data, ws_read, ws_backup, ws_import, ws_delete, ws_unlock, ws_write, ws_history, ws_undo,
-        ws_battery_list, ws_battery_import, ws_battery_select, ws_battery_confirm,
+        ws_battery_list, ws_battery_select, ws_battery_confirm,
     ):
         websocket_api.async_register_command(hass, c)

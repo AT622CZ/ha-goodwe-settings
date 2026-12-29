@@ -29,7 +29,6 @@ const TXT = {
     history: "Historie změn", noHistory: "Zatím se nic neměnilo.", undo: "Vrátit", undoAsk: "Vrátit hodnoty, které platily před touto změnou?",
     kind: { setting: "změna", undo: "vrácení", battery: "výběr baterie" },
     bat: "Výběr baterie", batInput: "Baterie", batPick: "Vybrat baterii", maker: "Výrobce", series: "Řada", batNone: "Bez baterie",
-    batNoList: "Seznam baterií ještě není načtený. Otevřete soubor se seznamem tlačítkem „Otevřít ze souboru“.", batLoaded: "Seznam baterií načten, řad:",
     batLocked: "Pro výběr odemkněte zápis.", offered: "Pro tento měnič", notOffered: "Výrobce měniče pro tento typ nenabízí", unknownBat: "není v seznamu",
     batWarn: "Zapíše se typ baterie a měnič s ní na chvíli přeruší spojení. Vyberte přesně tu, která je připojená.",
     batWait: "Zapisuji typ a čekám, až se baterie ozve. Trvá to asi půl minuty…", batModel: "Model", modules: "modulů",
@@ -40,7 +39,7 @@ const TXT = {
     err: {
       unavailable: "Integrace GoodWe teď s měničem nemluví.", unsupported: "Tuhle řadu měničů panel zatím neumí.",
       no_response: "Měnič neodpověděl. Zůstaly předchozí hodnoty.", not_read: "Nejdřív načtěte nastavení.",
-      too_many: "Záloh je moc, nějakou smažte.", bad_file: "Tohle není soubor s nastavením z tohoto panelu ani seznam baterií.", locked: "Zápis je zamčený, odemkněte ho znovu.",
+      too_many: "Záloh je moc, nějakou smažte.", bad_file: "Tohle není soubor s nastavením z tohoto panelu.", locked: "Zápis je zamčený, odemkněte ho znovu.",
       changed: "Hodnota se mezitím v měniči změnila, nic se nezapsalo. Teď je vidět ta současná.", bad_value: "Tahle hodnota není povolená.", not_writable: "Tohle měnič zapsat neumí.", not_found: "Položka už neexistuje.", not_loaded: "Integrace není spuštěná.",
     },
   },
@@ -73,7 +72,6 @@ const TXT = {
     history: "Change history", noHistory: "Nothing has been changed yet.", undo: "Undo", undoAsk: "Restore the values from before this change?",
     kind: { setting: "change", undo: "undo", battery: "battery selection" },
     bat: "Battery selection", batInput: "Battery", batPick: "Select battery", maker: "Manufacturer", series: "Series", batNone: "No battery",
-    batNoList: "The battery list is not loaded yet. Open the list file with “Open from file”.", batLoaded: "Battery list loaded, series:",
     batLocked: "Unlock writing to select.", offered: "For this inverter", notOffered: "Not offered by the vendor for this type", unknownBat: "not in the list",
     batWarn: "The battery type will be written and the inverter briefly loses contact with the battery. Select exactly the one that is connected.",
     batWait: "Writing the type and waiting for the battery to answer. This takes about half a minute…", batModel: "Model", modules: "modules",
@@ -84,7 +82,7 @@ const TXT = {
     err: {
       unavailable: "The GoodWe integration is not talking to the inverter now.", unsupported: "This inverter series is not supported yet.",
       no_response: "The inverter did not answer. Previous values were kept.", not_read: "Read the settings first.",
-      too_many: "Too many backups, delete some.", bad_file: "This is neither a settings file from this panel nor a battery list.", locked: "Writing is locked, unlock it again.",
+      too_many: "Too many backups, delete some.", bad_file: "This is not a settings file from this panel.", locked: "Writing is locked, unlock it again.",
       changed: "The value in the inverter changed meanwhile, nothing was written. The current one is shown now.", bad_value: "This value is not allowed.", not_writable: "The inverter cannot write this.", not_found: "The item no longer exists.", not_loaded: "The integration is not running.",
     },
   },
@@ -215,7 +213,7 @@ class GoodweNastaveniPanel extends HTMLElement {
     this._setLock(a?.unlocked || 0);
     this.s.hist = this.s.hist && this._inverter ? await this._ws("history", { inverter: this._inverter, language: this.lang }) : null;
     this.s.bats = null;
-    if (this._inverter && a && this.s.list.battery_list) {
+    if (this._inverter && a) {
       try { this.s.bats = await this._ws("battery_list", { inverter: this._inverter }); } catch { /* měnič teď neběží, stačí čtení */ }
     }
   }
@@ -350,7 +348,6 @@ class GoodweNastaveniPanel extends HTMLElement {
 
   _batView() {
     const t = this.t, b = this.s.bats, items = this.s.a.groups.flatMap((g) => g.parts.flatMap((p) => p.items));
-    if (!this.s.list.battery_list) return h("section", {}, h("h2", {}, t.bat), h("div", { class: "row", style: "grid-template-columns:1fr" }, t.batNoList));
     if (!b) return null;
     return h("section", {}, h("h2", {}, t.bat, this._open_ ? null : h("small", {}, t.batLocked)), b.inputs.map((n) => {
       const i = items.find((x) => x.adr === (n === 1 ? 47504 : 47617));
@@ -483,11 +480,6 @@ class GoodweNastaveniPanel extends HTMLElement {
       this._do(async () => {
         let d = null;
         try { if (file.size < 2e6) d = JSON.parse(await file.text()); } catch { /* ohlásí se níž */ }
-        if (d?.format === "goodwe-batteries") {
-          const r = await this._ws("battery_import", { data: { lists: d.lists } });
-          await this._refresh(`${this.t.batLoaded} ${r.series}`);
-          return;
-        }
         if (!d?.registers) throw { code: "bad_file" };
         const data = Object.fromEntries(["inverter", "model", "firmware", "time", "registers"].map((k) => [k, d[k] ?? ""]));
         const { id } = await this._ws("import", { name: String(d.name || file.name.replace(/\.json$/i, "")).slice(0, 100), data });

@@ -1,15 +1,16 @@
 """Seznam baterií a co se při výběru baterie zapisuje. Bez závislosti na HA.
 
 Měnič si pamatuje číslo typu a protokol baterie a vedle toho číselné meze (kapacita,
-napětí, proudy, nejnižší nabití). Seznam říká, co k sobě patří; načítá se ze souboru.
+napětí, proudy, nejnižší nabití). Seznam v baterie.json říká, co k sobě patří.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
-VLASTNI = 288                # baterie zadaná ručně, ze seznamu se vybrat nedá
 BEZ_INDEX, BEZ_PROTOKOL = 510, 511
 BMS_POCET = 8
 # Řady, kterým výrobce nabízí jen část seznamu novější platformy.
@@ -33,46 +34,14 @@ VSTUPY = {
 }
 NOUZOVE = 47531              # nouzové nabíjení od, do; společné pro oba vstupy
 
-# Sloupce varianty v souboru: název, počet modulů, Ah, nabíjecí V a A, vybíjecí V a A,
-# hloubka vybití se sítí a v ostrovu, nouzové nabíjení od a do.
-_MEZE = ((1, 200), (1, 10000), (40, 1500), (0.1, 6500), (40, 1500), (0.1, 6500), (0, 100), (0, 100), (0, 100), (0, 100))
 
+def nacti() -> dict[str, list[dict]]:
+    """Seznam z baterie.json: platforma -> výrobci -> řady -> varianty.
 
-def over(data: object) -> dict | None:
-    """Zkontroluje seznam ze souboru a vrátí ho očištěný; None, když nesedí."""
-    try:
-        vysledek = {}
-        for platforma in ("205", "745"):
-            vysledek[platforma] = [{
-                "name": _jmeno(v["name"]), "ett": v.get("ett") is True,
-                "series": [_rada(r) for r in v["series"]],
-            } for v in data["lists"][platforma]]
-    except (KeyError, TypeError, ValueError, AttributeError):
-        return None
-    rad = [r for s in vysledek.values() for v in s for r in v["series"]]
-    return vysledek if 0 < len(rad) <= 1000 else None
-
-
-def _jmeno(x: object) -> str:
-    if not isinstance(x, str) or not 0 < len(x) <= 100:
-        raise ValueError
-    return x
-
-
-def _rada(r: dict) -> dict:
-    index, protokol = r["index"], r["protocol"]
-    if type(index) is not int or type(protokol) is not int or not 0 < index < 65535 or not 0 < protokol < 65535:
-        raise ValueError
-    if protokol == VLASTNI or not 0 < len(r["variants"]) <= 100:
-        raise ValueError
-    for v in r["variants"]:
-        _jmeno(v[0])
-        if len(v) != 11 or any(
-            type(x) not in (int, float) or not a <= x <= b for x, (a, b) in zip(v[1:], _MEZE, strict=True)
-        ) or type(v[1]) is not int or type(v[2]) is not int or v[5] > v[3]:
-            raise ValueError
-    return {"name": _jmeno(r["name"]), "index": index, "protocol": protokol,
-            "variants": [list(v) for v in r["variants"]]}
+    Sloupce varianty: název, počet modulů, Ah, nabíjecí V a A, vybíjecí V a A,
+    hloubka vybití se sítí a v ostrovu, nouzové nabíjení od a do.
+    """
+    return json.loads((Path(__file__).parent / "baterie.json").read_text(encoding="utf-8"))
 
 
 def rada(seznam: list[dict], vyrobce: int, cislo: int) -> dict | None:

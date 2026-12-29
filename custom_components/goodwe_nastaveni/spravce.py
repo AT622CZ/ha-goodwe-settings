@@ -49,7 +49,7 @@ class Spravce:
     """Poslední načtené hodnoty měničů a uložené zálohy.
 
     Uložená podoba: {"cteni": {unique_id: záznam}, "zalohy": {id: záznam}, "mlci": {unique_id: {...}},
-     "historie": {unique_id: [změna]}}; seznam baterií má vlastní soubor.
+     "historie": {unique_id: [změna]}}.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -57,7 +57,6 @@ class Spravce:
         self._store: Store = Store(hass, 1, DOMAIN)
         self._zamky: dict[str, asyncio.Lock] = {}
         self._cte: set[str] = set()
-        self._store_baterie: Store = Store(hass, 1, f"{DOMAIN}_baterie")
         self.data: dict = {"cteni": {}, "zalohy": {}, "mlci": {}, "historie": {}}
         self.baterie: dict = {}
         self.zapisy = None       # Zapisovac, doplní se při startu integrace
@@ -65,7 +64,7 @@ class Spravce:
     async def async_nacti_ulozene(self) -> None:
         if d := await self._store.async_load():
             self.data.update(d)
-        self.baterie = await self._store_baterie.async_load() or {}
+        self.baterie = await self.hass.async_add_executor_job(B.nacti)
 
     async def async_uloz_data(self) -> None:
         await self._store.async_save(self.data)
@@ -131,8 +130,7 @@ class Spravce:
              "template": z.get("sablona", False), "auto": z.get("auto", False)}
             for k, z in self.data["zalohy"].items()
         ]
-        return {"inverters": menice, "backups": sorted(zalohy, key=lambda z: z["time"], reverse=True),
-                "battery_list": bool(self.baterie)}
+        return {"inverters": menice, "backups": sorted(zalohy, key=lambda z: z["time"], reverse=True)}
 
     async def async_cti(self, entry_id: str) -> None:
         """Přečte celé nastavení; při výpadku nechá předchozí hodnoty."""
@@ -249,20 +247,11 @@ class Spravce:
     # --- baterie ------------------------------------------------------------
 
     def seznam_baterii(self, inv) -> list[dict]:
-        return self.baterie.get("745" if bloky(inv) is BLOKY_745 else "205", [])
+        return self.baterie["745" if bloky(inv) is BLOKY_745 else "205"]
 
     def popisy_baterii(self, regs: dict[int, int], cesky: bool) -> dict[int, str]:
         """Jména nastavených baterií; novější platforma se pozná podle druhého vstupu."""
-        return B.popisy(self.baterie.get("745" if B.VSTUPY[2].index in regs else "205", []), regs, cesky)
-
-    async def async_nacti_baterie(self, data: dict) -> int:
-        """Uloží seznam baterií ze souboru a vrátí počet řad."""
-        seznam = B.over(data)
-        if seznam is None:
-            raise Chyba("bad_file")
-        self.baterie = seznam
-        await self._store_baterie.async_save(seznam)
-        return len({(v["name"], r["name"]) for s in seznam.values() for v in s for r in v["series"]})
+        return B.popisy(self.baterie["745" if B.VSTUPY[2].index in regs else "205"], regs, cesky)
 
     async def async_otevri(self, nazev: str, data: dict) -> str:
         """Uloží nastavení ze staženého souboru jako šablonu. Do měniče se nic neposílá."""

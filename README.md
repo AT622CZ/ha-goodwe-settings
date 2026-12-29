@@ -34,7 +34,8 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 
 The battery is chosen by manufacturer and series. The panel writes the type, waits until the battery answers, and
 then offers the limits that belong to the detected number of modules. The original battery can be restored.
-The battery list is not part of this repository; open it as a file with **Open from file**.
+The list (`baterie.json`) holds about 110 commercially available high-voltage series. Always check the limits against
+the data of the battery manufacturer.
 
 **You change the settings at your own risk.** Writing has been tested against a simulated inverter only. Grid protection may
 be changed only as your grid operator requires.
