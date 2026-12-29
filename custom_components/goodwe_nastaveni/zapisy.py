@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from . import akce as A
 from . import baterie as B
+from . import rozvrhy as R
 from .const import (
     BMS_PAUZA, BMS_POKUSY, MAX_HISTORIE, ODEMCENO_S, OVERENI_PAUZA, OVERENI_POKUSY,
 )
@@ -76,8 +77,21 @@ class Zapisovac:
                 return {"result": "same"}
             if p.adr == A.REZIM:
                 return await self._rezim(entry_id, inv, nove[0], kdo)
-            z = await self._zaloz(entry_id, "setting", kdo, [(p.adr, stare)])
-            return await self._proved(entry_id, inv, z, [(p.adr, nove)])
+            z = await self._zaloz(entry_id, "setting", kdo, await self._s_druhymi(entry_id, inv, [(p.adr, stare)]))
+            vysledek = await self._proved(entry_id, inv, z, [(p.adr, nove)])
+            if len(z["changes"]) > 1 and vysledek["result"] == "ok":
+                await self._skutecnost(entry_id, inv, z)
+            return vysledek
+
+    async def _s_druhymi(self, entry_id: str, inv, stare: list[Zapis]) -> list[Zapis]:
+        """Přidá místa, která měnič po zápisu změní sám, aby se dala vrátit."""
+        regs = self._regs(entry_id)
+        mam = {adr for adr, _ in stare}
+        for adr in sorted(mam):
+            druhe = R.druhe_misto(adr, nova_platforma(regs))
+            if druhe is not None and druhe in regs and druhe not in mam:
+                stare = [*stare, (druhe, await self._cti(entry_id, inv, druhe, 6))]
+        return stare
 
     async def _rezim(self, entry_id: str, inv, rezim: int, kdo: str) -> dict:
         """Režim starší platformy je víc zápisů a měnič při něm maže nabíjecí časy."""
@@ -95,7 +109,7 @@ class Zapisovac:
                 ted = await self._cti(entry_id, inv, x["adr"], len(x["old"]))
             except Chyba:
                 continue
-            x["new"] = ted if ted != x["old"] else None
+            x["new"] = None if R.stejne(x["adr"], ted, x["old"]) else ted
         await self.s.async_uloz_data()
 
     # --- příkazy ------------------------------------------------------------
@@ -162,10 +176,11 @@ class Zapisovac:
                 if ted != vybrane[p.klic]:
                     raise Chyba("changed")
                 stare.append((p.adr, ted))
-            zapisy = [(p.adr, n) for (p, n), (_, s) in zip(plan, stare, strict=True) if n != s]
+            zapisy = R.prazdne_napred(
+                [(p.adr, n) for (p, n), (_, s) in zip(plan, stare, strict=True) if not R.stejne(p.adr, n, s)])
             if not zapisy:
                 return {"result": "same", "failed": []}
-            z = await self._zaloz(entry_id, "template", kdo, stare)
+            z = await self._zaloz(entry_id, "template", kdo, await self._s_druhymi(entry_id, inv, stare))
             # Meze na sobě závisí (horní nesmí pod dolní), proto se odmítnuté zkusí ještě jednou nakonec.
             zbyva = await self._proved_vse(entry_id, inv, z, zapisy)
             if zbyva and z["result"] != "unknown":
@@ -173,7 +188,7 @@ class Zapisovac:
             ztraceno = z["result"] == "unknown"
             await self._skutecnost(entry_id, inv, z)
             regs = self._regs(entry_id)
-            nesedi = [adr for adr, n in zapisy if [regs.get(adr + i) for i in range(len(n))] != n]
+            nesedi = [adr for adr, n in zapisy if not R.stejne(adr, [regs.get(adr + i) for i in range(len(n))], n)]
             z["result"] = "unknown" if ztraceno else "partial" if nesedi else "ok"
             await self.s.async_uloz_data()
             return {"result": z["result"], "id": z["id"], "failed": nesedi}
@@ -200,14 +215,20 @@ class Zapisovac:
             # Nevrací se nic, co mezitím změnil někdo jiný. Baterie se vrací vždy celá:
             # její meze si po změně typu může upravit i sám měnič.
             for z, (_, hodnota) in zip(puvodni["changes"], ted, strict=True):
-                if puvodni["kind"] != "battery" and z["new"] is not None and hodnota not in (z["new"], z["old"]):
+                if puvodni["kind"] != "battery" and z["new"] is not None and not any(
+                        R.stejne(z["adr"], hodnota, x) for x in (z["new"], z["old"])):
                     raise Chyba("changed")
-            zmeny = [(z["adr"], z["old"]) for z, (_, h) in zip(puvodni["changes"], ted, strict=True) if h != z["old"]]
+            zmeny = R.prazdne_napred([(z["adr"], z["old"]) for z, (_, h) in zip(puvodni["changes"], ted, strict=True)
+                                      if not R.stejne(z["adr"], h, z["old"])])
             if not zmeny:
                 return {"result": "same"}
-            zn = await self._zaloz(entry_id, "undo", kdo, [t for t in ted if t[0] in dict(zmeny)])
+            zn = await self._zaloz(
+                entry_id, "undo", kdo, await self._s_druhymi(entry_id, inv, [t for t in ted if t[0] in dict(zmeny)]))
             if len(zmeny) == 1 or puvodni["kind"] == "battery":
-                return await self._proved(entry_id, inv, zn, zmeny)
+                vysledek = await self._proved(entry_id, inv, zn, zmeny)
+                if len(zn["changes"]) > len(zmeny) and vysledek["result"] == "ok":
+                    await self._skutecnost(entry_id, inv, zn)
+                return vysledek
             zbyva = await self._proved_vse(entry_id, inv, zn, zmeny)
             if zbyva and zn["result"] != "unknown":
                 zbyva = await self._proved_vse(entry_id, inv, zn, zbyva)

@@ -143,6 +143,22 @@ def pro_platformu(h: dict, novy: bool) -> dict:
     return {**h, "kind": 6, "months": h["months"] or VSECHNY_MESICE} if novy else {**h, "kind": 0}
 
 
+def druhe_misto(adr: int, novy: bool) -> int | None:
+    """Novější měnič drží nastavené jen jedno místo ze SPICKY; po zápisu do něj druhé sám vyprázdní."""
+    return SPICKY[1 - SPICKY.index(adr)] if novy and adr in SPICKY else None
+
+
+def stejne(adr: int, a: list[int], b: list[int]) -> bool:
+    """Totéž nastavení; prázdné místo ze SPICKY má víc podob."""
+    return a == b or (adr in SPICKY and len(a) == len(b) == 6
+                      and rozeber("ROZVRH2", a) is None and rozeber("ROZVRH2", b) is None)
+
+
+def prazdne_napred(zapisy: list[tuple]) -> list[tuple]:
+    """Vyprázdnění místa ze SPICKY musí přijít před nastavením druhého."""
+    return sorted(zapisy, key=lambda z: z[0] in SPICKY and rozeber("ROZVRH2", z[1]) is not None)
+
+
 def uprava(typ: str, adr: int, novy: bool, s: list[int], j: int) -> dict:
     """Popis pro dialog v panelu."""
     nabidka = druhy(typ, adr, novy)

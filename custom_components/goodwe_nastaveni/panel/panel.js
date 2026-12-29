@@ -22,7 +22,7 @@ const TXT = {
       load: "Spíná to kontakt měniče a s ním i to, co je na něj připojené.",
       mode: "Změna režimu vypne vzdálené řízení EMS a měnič při ní většinou smaže nastavené nabíjecí časy. Vrátit je jde z historie změn.",
       island: "Měnič se odpojí od sítě, i když síť je. Bez nabité baterie zůstanou spotřebiče na zálohovaném výstupu bez proudu a nic se nedodává.",
-      stop: "Měnič přestane dodávat, nabíjet i vybíjet. Může se to dotknout i spotřebičů na zálohovaném výstupu.",
+      stop: "Měnič na chvíli přestane dodávat, nabíjet i vybíjet. Může se to dotknout i spotřebičů na zálohovaném výstupu.",
     },
     result: {
       ok: "Zapsáno a ověřeno.", same: "Měnič už tuhle hodnotu má, nic se nezapsalo.", rejected: "Měnič zápis odmítl, hodnota se nezměnila.",
@@ -76,7 +76,7 @@ const TXT = {
       load: "This switches a contact of the inverter and whatever is connected to it.",
       mode: "Changing the mode turns remote control (EMS) off and usually makes the inverter delete the charging schedules. They can be restored from the change history.",
       island: "The inverter disconnects from the grid even when the grid is present. Without a charged battery the backup output loses power and nothing is exported.",
-      stop: "The inverter stops exporting, charging and discharging. This can also affect appliances on the backup output.",
+      stop: "The inverter stops exporting, charging and discharging for a while. This can also affect appliances on the backup output.",
     },
     result: {
       ok: "Written and verified.", same: "The inverter already has this value, nothing was written.", rejected: "The inverter rejected the write, the value did not change.",
@@ -382,6 +382,7 @@ class GoodweNastaveniPanel extends HTMLElement {
       if (K.power) power = num(power.value, K.signed ? K.power[2] : K.power[0], K.power[1], K.power[2]);
       d.fill(
         h("dl", {}, h("dt", {}, t.now), h("dd", {}, item.text), h("dt", {}, t.register), h("dd", {}, String(item.adr))),
+        item.note ? h("p", {}, item.note) : null,
         S.kinds.length > 1 ? field(T.kind, kind) : null,
         h("label", { class: "chk" }, on, T.on),
         h("div", { class: "two" }, field(T.start, start), has("end") ? field(T.end, end) : null),

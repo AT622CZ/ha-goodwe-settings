@@ -235,7 +235,7 @@ def test_zakazane_registry():
 
 
 @pytest.mark.parametrize("adr,hodnota,ocek", [
-    (47510, -1, [0xFFFF]), (45482, 1, [100]), (45482, -0.95, [5]), (45482, 0.5, None), (45443, 3, [3]), (45443, 2, None), (47510, 30001, None), (42004, 70000, None), (42004, -2, [0xFFFF, 0xFFFE]), (42004, 50000, [0, 50000]),
+    (47510, -1, [0xFFFF]), (45482, 1, [100]), (45482, -0.95, [5]), (45482, 0.5, None), (45443, 1, [1]), (45443, 3, None), (45443, 2, None), (47510, 30001, None), (42004, 70000, None), (42004, -2, [0xFFFF, 0xFFFE]), (42004, 50000, [0, 50000]),
     (45400, 253.0, [2530]), (45400, 253.05, None), (45400, 59.9, None), (45401, 160, [8]), (45401, 170, None),
     (45256, 0.02, [1]), (45251, 1, [1]), (45251, 1.0, [1]), (45251, 2, None), (45251, True, None), (47500, 0, [0]),
     (47514, 1, None), (45356, float("nan"), None), (45356, float("inf"), None), (47000, 0, None),
@@ -413,7 +413,7 @@ async def test_rozvrh_a_prikazy(hass, hass_ws_client):
     inv = Inv("95000ETT00000001", {47549: 0x5500})
     _, (i,) = await spust(hass, inv)
     k = await hass_ws_client(hass)
-    assert await ws(k, "command", inverter=i, command="stop") == "locked"
+    assert await ws(k, "command", inverter=i, command="reconnect") == "locked"
     await ws(k, "unlock", inverter=i, unlock=True)
     d = await ws(k, "data", inverter=i)
     polozky = {x["id"]: x for g in d["groups"] for c in g["parts"] for x in c["items"]}
@@ -430,17 +430,64 @@ async def test_rozvrh_a_prikazy(hass, hass_ws_client):
 
     inv.zapisy = []
     assert await ws(k, "command", inverter=i, command="factory") == "bad_value"
-    assert (await ws(k, "command", inverter=i, command="stop"))["result"] == "done"
-    assert inv.zapisy == [(45219, [1])]
+    assert (await ws(k, "command", inverter=i, command="reconnect"))["result"] == "done"
+    assert inv.zapisy == [(45220, [1])]
     inv.zapis_chyba = RequestRejectedException("ILLEGAL DATA ADDRESS")
-    assert (await ws(k, "command", inverter=i, command="start"))["result"] == "rejected"
+    assert (await ws(k, "command", inverter=i, command="cold_start"))["result"] == "rejected"
     assert (await ws(k, "command", inverter=i, command="clock"))["result"] == "rejected"
     inv.zapis_chyba = None
     assert (await ws(k, "command", inverter=i, command="clock"))["result"] == "ok"
     h = await ws(k, "history", inverter=i, language="cs")
     assert [(z["kind"], z["command"]) for z in h[:4]] == [
-        ("command", "Nastavení hodin měniče"), ("command", "Nastavení hodin měniče"), ("command", "Spustit měnič"), ("command", "Zastavit měnič")]
+        ("command", "Nastavení hodin měniče"), ("command", "Nastavení hodin měniče"), ("command", "Start bez sítě"), ("command", "Znovu připojit k síti")]
     assert await ws(k, "undo", inverter=i, change=h[0]["id"]) == {"result": "same"}
+
+
+async def test_dvojice_spicky_a_chytre_nabijeni(hass, hass_ws_client):
+    """Měnič drží jen jedno z obou míst a druhé po zápisu sám vyprázdní."""
+    smeti = [65535, 0, 768, 0, 0, 0]
+    inv = Inv("95000ETT00000001", {47589: 65535, 47591: 768, 47836: 0x5500})
+    _, (i,) = await spust(hass, inv)
+    k = await hass_ws_client(hass)
+    await ws(k, "unlock", inverter=i, unlock=True)
+
+    def druhe(adr):
+        if adr in (47589, 47834) and inv.regs[adr + 2] != 0x5500:
+            inv.regs[{47589: 47834, 47834: 47589}[adr] + 2] = 0x5500
+
+    inv.po_zapisu = druhe
+
+    def misto(adr):
+        return [inv.regs.get(adr + n, 0) for n in range(6)]
+
+    async def zmen(adr, h):
+        return await ws(k, "write", inverter=i, item=str(adr), value=h, seen=misto(adr))
+
+    async def posledni():
+        return (await ws(k, "history", inverter=i))[0]
+
+    spolecne = {"on": True, "start": "01:00", "end": "05:00", "days": 127, "soc": 50, "months": 4095}
+    assert (await zmen(47589, spolecne | {"kind": 3, "power": 5000}))["result"] == "ok"
+    spicky = misto(47589)
+    assert [c["adr"] for c in (await posledni())["changes"]] == [47589]
+    assert (await zmen(47834, spolecne | {"kind": 5, "power": 50}))["result"] == "ok"
+    z = await posledni()
+    assert {c["adr"] for c in z["changes"]} == {47589, 47834} and misto(47589)[2] == 0x5500
+    chytre = misto(47834)
+
+    assert (await ws(k, "undo", inverter=i, change=z["id"]))["result"] == "ok"      # vrátí obě místa
+    assert misto(47589) == spicky and misto(47834)[2] == 0x5500
+    z = await posledni()
+    assert (await ws(k, "undo", inverter=i, change=z["id"]))["result"] == "ok"      # a vrácení jde vrátit taky
+    assert misto(47834) == chytre and misto(47589)[2] == 0x5500
+
+    inv.zapisy = []                                # prázdné jako prázdné, nic se nepíše
+    s = hass.data[DOMAIN]
+    s.data["zalohy"]["v"] = {"menic": "", "model": None, "firmware": "", "cas": "2026-01-01T00:00:00+00:00", "nazev": "v",
+                             "registry": {str(a + n): x for a, m in ((47589, spicky), (47834, smeti)) for n, x in enumerate(m)}}
+    r = await ws(k, "apply", inverter=i, backup="v", items={"47589": misto(47589)})
+    assert r["result"] == "ok" and misto(47589) == spicky and misto(47834)[2] == 0x5500
+    assert {c["adr"] for c in (await posledni())["changes"]} == {47589, 47834}
 
 
 async def test_rezim_starsi_platformy(hass, hass_ws_client):

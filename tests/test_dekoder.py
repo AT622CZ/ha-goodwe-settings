@@ -138,7 +138,7 @@ def test_prenos():
     assert D.prenes(p["47547"], novy, False) == [0x0600, 0x0800, 0xFF7F, 0xFFCE, 90, 0xFFF]
     assert D.prenes(p["47547"], [0x3000, 0x3000, 0, 100, 100, 0], True) == [0, 0, 0x5500, 0, 0, 0]
     assert D.prenes(p["47547"], [0x0600, 0x0800, 0xFE7F, 0, 0, 0], True) is None           # spínání zátěže
-    assert D.prenes(p["45443"], [3]) == [3] and D.prenes(p["45443"], [2]) is None
+    assert D.prenes(p["45443"], [3], False) == [3] and D.prenes(p["45443"], [3]) is None and D.prenes(p["45443"], [2]) is None
     assert D.prenes(p["45482"], [100]) == [100] and D.prenes(p["45482"], [5]) == [5] and D.prenes(p["45482"], [50]) is None
 
 

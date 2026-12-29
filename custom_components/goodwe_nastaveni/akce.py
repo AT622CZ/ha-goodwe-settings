@@ -21,18 +21,13 @@ class Prikaz:
 HODINY = "clock"
 HODINY_ADR = 45200
 HODINY_NAZEV: T = ("Nastavení hodin měniče", "Setting the inverter clock")
+# Zastavení (45219) a spuštění (45218) tu nejsou schválně: měnič je potvrdí, ale nic neudělá.
 PRIKAZY: dict[str, Prikaz] = {
     "reconnect": Prikaz(
         ("Znovu připojit k síti", "Reconnect to the grid"),
-        ("měnič znovu zkontroluje síť a připojí se, úplně se nevypne",
-         "the inverter checks the grid again and reconnects, without shutting down"),
+        ("měnič se odpojí, znovu zkontroluje síť a připojí se; asi minutu a půl nevyrábí",
+         "the inverter disconnects, checks the grid again and reconnects; no production for about a minute and a half"),
         "stop", 45220, 1),
-    "stop": Prikaz(
-        ("Zastavit měnič", "Stop the inverter"),
-        ("přestane vyrábět i nabíjet, dokud se znovu nespustí", "stops producing and charging until it is started again"),
-        "stop", 45219, 1),
-    "start": Prikaz(
-        ("Spustit měnič", "Start the inverter"), ("po zastavení", "after a stop"), None, 45218, 1),
     "cold_start": Prikaz(
         ("Start bez sítě", "Start without grid"),
         ("jednou rozjede ostrovní provoz z baterie, když není síť", "starts off-grid operation from the battery once, when there is no grid"),

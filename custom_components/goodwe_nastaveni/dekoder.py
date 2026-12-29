@@ -175,11 +175,12 @@ _PODLE_ADR = [p for s in SKUPINY for c in s.casti for p in c.polozky if p.bit is
 _CISELNE = ("U16", "S16", "U32", "S32", "PF")
 # Křivka P(f) je sada bitů, ale smysl dávají jen tyhle kombinace.
 _BITY_VOLBY = (0, 1, 3)
+_BITY_VOLBY_NOVE = (0, 1)          # novější platforma trojku odmítá
 
 
 def _volby(p: Polozka, novy: bool) -> dict[int, tuple[str, str]] | None:
     if p.typ == "BITY":
-        return {n: (text(p, [n], 0), text(p, [n], 1)) for n in _BITY_VOLBY}
+        return {n: (text(p, [n], 0), text(p, [n], 1)) for n in (_BITY_VOLBY_NOVE if novy else _BITY_VOLBY)}
     if p.adr == 47000:
         return {k: v for k, v in p.volby.items() if k != 5}
     return p.volby

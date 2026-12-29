@@ -155,6 +155,8 @@ REZIM: dict[int, T] = {
     4: ("omezení špiček", "peak shaving"), 5: ("vlastní spotřeba", "self-use"),
 }
 
+POZN_SPICKY = ("Novější měniče udrží nastavené jen jedno z těchto dvou míst, druhé samy vyprázdní.",
+               "Newer inverters keep only one of these two slots set and clear the other one themselves.")
 MEZ_POZN: T = ("patří k typu baterie, samostatnou změnu některé měniče nepřijmou",
                "belongs to the battery type, some inverters do not take a separate change")
 
@@ -191,8 +193,8 @@ SKUPINY: list[Skupina] = [
         ] + [
             P(47840 + 6 * i, (f"Rozvrh {i + 8}", f"Schedule {i + 8}"), "ROZVRH2") for i in range(5)
         ] + [
-            P(47589, ("Omezení špiček nebo chytré nabíjení 1", "Peak shaving or smart charging 1"), "ROZVRH2"),
-            P(47834, ("Omezení špiček nebo chytré nabíjení 2", "Peak shaving or smart charging 2"), "ROZVRH2"),
+            P(47589, ("Omezení špiček nebo chytré nabíjení 1", "Peak shaving or smart charging 1"), "ROZVRH2", pozn=POZN_SPICKY),
+            P(47834, ("Omezení špiček nebo chytré nabíjení 2", "Peak shaving or smart charging 2"), "ROZVRH2", pozn=POZN_SPICKY),
         ]),
         C(("Rozvrhy (starší tvar)", "Schedules (older format)"), [
             P(47515 + 4 * i, (f"Rozvrh {i + 1}", f"Schedule {i + 1}"), "ROZVRH1") for i in range(4)

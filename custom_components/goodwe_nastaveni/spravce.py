@@ -116,7 +116,7 @@ class Spravce:
         """Nastavení, jejichž poslední změnu měnič nepřijal."""
         posledni: dict[int, bool] = {}
         for z in self.historie(entry_id):
-            for x in z["changes"] if z["kind"] == "setting" else ():
+            for x in z["changes"][:1] if z["kind"] == "setting" else ():     # další je jen druhé místo dvojice
                 posledni[x["adr"]] = z["result"] in ("rejected", "not_accepted")
         return {adr for adr, ne in posledni.items() if ne}
 
@@ -135,7 +135,7 @@ class Spravce:
             })
         zalohy = [
             {"id": k, "name": z["nazev"], "inverter": z["menic"], "time": z["cas"],
-             "template": z.get("sablona", False), "auto": z.get("auto", False)}
+             "template": z.get("sablona", False), "auto": bool(z.get("auto"))}
             for k, z in self.data["zalohy"].items()
         ]
         return {"inverters": menice, "backups": sorted(zalohy, key=lambda z: z["time"], reverse=True)}

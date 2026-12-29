@@ -33,7 +33,7 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 - **Work mode**: newer inverters have separate switches; on the older platform the panel does the whole sequence the
   vendor app does. The inverter clears its charging schedules on a mode change, undo puts them back.
 - The inverter clock can be set from Home Assistant.
-- **One-off commands**: reconnect to the grid, stop and start the inverter, start without grid, clear the overload history.
+- **One-off commands**: reconnect to the grid, start without grid, clear the overload history.
 - RS485 speed, Modbus TCP switches and the battery activation code can only be viewed, a mistake there could cut the
   connection.
 
