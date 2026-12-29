@@ -10,7 +10,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN
-from .dekoder import prehled
+from .dekoder import prehled, zmena
 from .spravce import Chyba, Spravce
 
 
@@ -24,7 +24,7 @@ def _prikaz(fn):
             connection.send_error(msg["id"], "not_loaded", "not_loaded")
             return
         try:
-            connection.send_result(msg["id"], await fn(spravce, msg))
+            connection.send_result(msg["id"], await fn(spravce, {**msg, "kdo": connection.user.name or "?"}))
         except Chyba as err:
             connection.send_error(msg["id"], err.kod, err.kod)
 
@@ -48,10 +48,12 @@ async def ws_data(spravce: Spravce, msg: dict) -> dict | None:
     z = spravce.zaznam(msg.get("inverter"), msg.get("backup"))
     if z is None:
         return None
+    cesky, regs = msg["language"].startswith("cs"), {int(a): h for a, h in z["registry"].items()}
     return {
         "name": z.get("nazev") or z["menic"], "inverter": z["menic"], "model": z["model"],
         "firmware": z["firmware"], "time": z["cas"], "registers": z["registry"],
-        "groups": prehled({int(a): h for a, h in z["registry"].items()}, msg["language"].startswith("cs")),
+        "groups": prehled(regs, cesky, spravce.popisy_baterii(regs, cesky)),
+        "unlocked": spravce.zapisy.zbyva(msg["inverter"]) if "inverter" in msg else 0,
     }
 
 
@@ -89,7 +91,87 @@ async def ws_delete(spravce: Spravce, msg: dict) -> None:
     await spravce.async_smaz(msg["backup"])
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/unlock", vol.Required("inverter"): str, vol.Required("unlock"): bool,
+})
+@_prikaz
+async def ws_unlock(spravce: Spravce, msg: dict) -> None:
+    if msg["unlock"]:
+        await spravce.zapisy.async_odemkni(msg["inverter"])
+    else:
+        spravce.zapisy.zamkni(msg["inverter"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/write", vol.Required("inverter"): str, vol.Required("item"): str,
+    vol.Required("value"): vol.Any(int, float), vol.Required("seen"): [int],
+})
+@_prikaz
+async def ws_write(spravce: Spravce, msg: dict) -> dict:
+    return await spravce.zapisy.async_nastav(msg["inverter"], msg["item"], msg["value"], msg["seen"], msg["kdo"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/history", vol.Required("inverter"): str,
+    vol.Optional("language", default="en"): str,
+})
+@_prikaz
+async def ws_history(spravce: Spravce, msg: dict) -> list[dict]:
+    j = 0 if msg["language"].startswith("cs") else 1
+    return [
+        {k: z[k] for k in ("id", "time", "kind", "user", "result")} | {"changes": [
+            r for x in z["changes"] if x["new"] is not None for r in zmena(x["adr"], x["old"], x["new"], j)
+        ]} for z in reversed(spravce.historie(msg["inverter"]))
+    ]
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/undo", vol.Required("inverter"): str, vol.Required("change"): str,
+})
+@_prikaz
+async def ws_undo(spravce: Spravce, msg: dict) -> dict:
+    return await spravce.zapisy.async_vrat(msg["inverter"], msg["change"], msg["kdo"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/battery_list", vol.Required("inverter"): str,
+})
+@_prikaz
+async def ws_battery_list(spravce: Spravce, msg: dict) -> dict:
+    return spravce.zapisy.baterie(msg["inverter"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/battery_import", vol.Required("data"): dict,
+})
+@_prikaz
+async def ws_battery_import(spravce: Spravce, msg: dict) -> dict:
+    return {"series": await spravce.async_nacti_baterie(msg["data"])}
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/battery_select", vol.Required("inverter"): str, vol.Required("input"): int,
+    vol.Required("maker"): vol.Any(int, None), vol.Required("series"): vol.Any(int, None),
+})
+@_prikaz
+async def ws_battery_select(spravce: Spravce, msg: dict) -> dict:
+    return await spravce.zapisy.async_vyber_baterii(
+        msg["inverter"], msg["input"], msg["maker"], msg["series"], msg["kdo"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/battery_confirm", vol.Required("inverter"): str,
+    vol.Required("change"): str, vol.Required("variant"): int,
+})
+@_prikaz
+async def ws_battery_confirm(spravce: Spravce, msg: dict) -> dict:
+    return await spravce.zapisy.async_potvrd_baterii(msg["inverter"], msg["change"], msg["variant"])
+
+
 @callback
 def async_registruj(hass: HomeAssistant) -> None:
-    for c in (ws_list, ws_data, ws_read, ws_backup, ws_import, ws_delete):
+    for c in (
+        ws_list, ws_data, ws_read, ws_backup, ws_import, ws_delete, ws_unlock, ws_write, ws_history, ws_undo,
+        ws_battery_list, ws_battery_import, ws_battery_select, ws_battery_confirm,
+    ):
         websocket_api.async_register_command(hass, c)

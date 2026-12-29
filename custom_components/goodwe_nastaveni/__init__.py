@@ -1,7 +1,7 @@
-"""GoodWe nastavení – panel s kompletním nastavením měničů, zatím jen pro čtení.
+"""GoodWe nastavení – panel s kompletním nastavením měničů.
 
 Doplněk k integraci GoodWe (mletenay). Používá její spojení s měničem, takže se
-požadavky řadí za sebe. Do měniče nezapisuje vůbec nic.
+požadavky řadí za sebe. Zapisuje jen to, co správce v panelu odemkne a potvrdí.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN, PANEL_URL, STATIC_URL, VERZE
 from .spravce import Spravce
 from .websocket import async_registruj
+from .zapisy import Zapisovac
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -33,6 +34,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     spravce = Spravce(hass)
     await spravce.async_nacti_ulozene()
+    spravce.zapisy = Zapisovac(spravce)
     hass.data[DOMAIN] = spravce
     await panel_custom.async_register_panel(
         hass,

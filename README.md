@@ -3,7 +3,7 @@
 A sidebar panel that shows the complete settings of your GoodWe hybrid inverters: operating mode, schedules,
 export limit, batteries, PV, backup, generator, grid protection, control curves, fault ride-through and communication.
 
-**Read-only.** This version never writes to the inverter.
+**Writing is locked by default.** Until an administrator unlocks it in the panel, nothing is written to the inverter.
 
 ![Export limit](docs/screenshot-export.png)
 
@@ -15,8 +15,29 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 - Saves the settings to a JSON file (without the serial number) and opens it again as a template, also in another
   Home Assistant, to compare it with a different inverter. Opening a file changes nothing on the inverter.
 - Marks the settings that the available GoodWe Modbus manuals do not describe, and can list only those.
+- Shows what the inverter itself says it supports (newer platform), and warns about settings it does not support.
 - Reads only when you press **Read from inverter**. It creates no entities.
 - The panel is in Czech or English, by the language of your user. Only administrators can open it.
+
+## Changing settings
+
+- **Unlock writing** reads the inverter, saves a backup and allows changes to that inverter for 15 minutes. After a
+  restart of Home Assistant writing is locked again.
+- Every change shows the old and the new value and has to be confirmed. Grid protection, battery limits, the backup
+  output and similar settings carry a warning.
+- Just before writing the value is read again. If it changed meanwhile, nothing is written.
+- After writing the value is read back, so the panel says whether the inverter really took it.
+- Every change is kept in the history and can be undone.
+- Schedules, the work mode, the inverter clock and communication settings can only be viewed for now.
+
+### Battery selection
+
+The battery is chosen by manufacturer and series. The panel writes the type, waits until the battery answers, and
+then offers the limits that belong to the detected number of modules. The original battery can be restored.
+The battery list is not part of this repository; open it as a file with **Open from file**.
+
+**You change the settings at your own risk.** Writing has been tested against a simulated inverter only. Grid protection may
+be changed only as your grid operator requires.
 
 ![Comparison](docs/screenshot-compare.png)
 
@@ -33,7 +54,7 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 | Other series known to the GoodWe library as the ET family | should work, untested |
 | ES / EM, DT / MS / XS | not supported |
 
-Reading has been checked on both of those inverters in a live Home Assistant.
+Reading (0.2.1) has been checked on both of those inverters in a live Home Assistant.
 
 ## Installation
 
@@ -57,4 +78,5 @@ This project is not affiliated with GoodWe.
 ## Česky
 
 Panel v postranní liště s kompletním nastavením měničů GoodWe. Umí porovnat dva měniče nebo měnič se zálohou
-a uložit zálohu. Nastavení uloží do souboru a otevře ho jako šablonu i pro jiný měnič. Jen čte, do měniče nic nezapisuje. Potřebuje běžící integraci GoodWe.
+a uložit zálohu. Nastavení uloží do souboru a otevře ho jako šablonu i pro jiný měnič. Zápis je zamčený,
+dokud ho správce neodemkne; každá změna se potvrzuje, ověřuje zpětným přečtením a jde vrátit. Potřebuje běžící integraci GoodWe.

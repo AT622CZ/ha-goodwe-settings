@@ -11,7 +11,7 @@ def hodnoty(regs, cesky=True):
 
 
 def test_katalog():
-    assert max(Counter(p.adr for p in K.vsechny()).values()) == 1
+    assert max(Counter(p.klic for p in K.vsechny()).values()) == 1
     for bl in (K.BLOKY_205, K.BLOKY_745):
         assert all(0 < c <= 125 for _, c in bl)
     v745 = {r for a, c in K.BLOKY_745 for r in range(a, a + c)}

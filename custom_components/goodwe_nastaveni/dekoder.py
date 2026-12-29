@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 
 try:
     from .katalog import MIMO_MANUAL, SKUPINY, VELIKOST, Polozka, Podskupina
+    from .pravidla import NEZAPISOVAT, neumi, varovani
 except ImportError:   # samostatné spuštění mimo HA
     from katalog import MIMO_MANUAL, SKUPINY, VELIKOST, Polozka, Podskupina
+    from pravidla import NEZAPISOVAT, neumi, varovani
 
 DNY = (("Ne", "Po", "Út", "St", "Čt", "Pá", "So"), ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"))
 MESICE = (
@@ -135,6 +138,8 @@ def text(p: Polozka, s: list[int], j: int) -> str:
     n = cislo(p, s)
     if p.typ == "HEX":
         return f"0x{n:04X}"
+    if p.typ == "BIT":
+        return p.volby[n >> p.bit & 1][j]
     if p.typ == "BITY":
         if not n & 1:
             return ("vypnuto", "off")[j]
@@ -157,7 +162,48 @@ def rozsah(p: Polozka, j: int) -> str | None:
     return _s_jednotkou(f"{a} … {b}", p.jed)
 
 
-def _cast(c: Podskupina, regs: Mapping[int, int], j: int) -> dict | None:
+_PODLE_ADR = [p for s in SKUPINY for c in s.casti for p in c.polozky if p.bit is None]
+
+
+def uprava(p: Polozka, s: list[int], j: int) -> dict | None:
+    """Čím se dá položka v panelu změnit; None = jen ke čtení."""
+    if not zapisovatelna(p):
+        return None
+    n = cislo(p, s)
+    if p.volby is not None:
+        return {"options": [[k, v[j]] for k, v in p.volby.items()], "value": n, "warn": varovani(p.adr)}
+    return {"value": round(n * p.krok, _des(p.krok)), "min": p.roz[0], "max": p.roz[1], "step": p.krok,
+            "unit": p.jed, "warn": varovani(p.adr)}
+
+
+def zapisovatelna(p: Polozka) -> bool:
+    return (p.typ in ("U16", "S16", "U32", "S32") and p.adr >= 40000 and p.adr not in NEZAPISOVAT
+            and (p.volby is not None or p.roz is not None))
+
+
+def zakoduj(p: Polozka, hodnota: float) -> list[int] | None:
+    """Hodnota z panelu na registry; None, když není povolená."""
+    if not zapisovatelna(p) or isinstance(hodnota, bool) or not isinstance(hodnota, (int, float)):
+        return None
+    if not math.isfinite(hodnota):
+        return None
+    if p.volby is not None:
+        if hodnota not in p.volby:
+            return None
+        n = int(hodnota)
+    else:
+        n = round(hodnota / p.krok)
+        if abs(n * p.krok - hodnota) > 1e-6 or not p.roz[0] <= hodnota <= p.roz[1]:
+            return None
+    bitu = 16 * p.pocet
+    od, do = (-(1 << bitu - 1), (1 << bitu - 1) - 1) if p.typ.startswith("S") else (0, (1 << bitu) - 1)
+    if not od <= n <= do:
+        return None
+    n &= (1 << bitu) - 1
+    return [n >> 16 * i & 0xFFFF for i in reversed(range(p.pocet))]
+
+
+def _cast(c: Podskupina, regs: Mapping[int, int], j: int, popisy: Mapping[int, str]) -> dict | None:
     if c.nahrazuje is not None and c.nahrazuje in regs:
         return None
     polozky, nuly = [], True
@@ -166,22 +212,38 @@ def _cast(c: Podskupina, regs: Mapping[int, int], j: int) -> dict | None:
         if s is None:
             continue
         nuly = nuly and not any(s)
+        t = text(p, s, j)
         polozky.append({
-            "adr": p.adr, "name": p.nazev[j], "text": text(p, s, j), "raw": s,
+            "id": p.klic, "adr": p.adr, "name": p.nazev[j], "raw": s,
+            "text": f"{popisy[p.adr]} ({t})" if p.adr in popisy else t,
             "range": rozsah(p, j), "note": p.pozn[j] if p.pozn else None,
-            "manual": p.adr not in MIMO_MANUAL, "live": p.typ == "HODINY",
+            "manual": p.adr not in MIMO_MANUAL,
+            # hodiny a schopnosti měniče nejsou nastavení, mezi rozdíly se nepočítají
+            "live": p.typ == "HODINY" or p.adr < 40000,
+            "edit": uprava(p, s, j), "unsupported": neumi(p.adr, regs),
         })
     if not polozky:
         return None
     return {"name": c.nazev[j], "unused": c.nulova_nepouzita and nuly, "items": polozky}
 
 
-def prehled(regs: Mapping[int, int], cesky: bool) -> list[dict]:
-    """Skupiny nastavení, které měnič má, s hotovými texty."""
+def zmena(adr: int, stare: list[int], nove: list[int], j: int) -> list[dict]:
+    """Změna pro historii: po položkách jméno a hodnota před a po, jen co se opravdu změnilo."""
+    radky = []
+    for p in _PODLE_ADR:
+        i = p.adr - adr
+        if 0 <= i < len(stare) and stare[i:i + p.pocet] != nove[i:i + p.pocet]:
+            radky.append({"adr": p.adr, "name": p.nazev[j], "old": text(p, stare[i:i + p.pocet], j),
+                          "new": text(p, nove[i:i + p.pocet], j)})
+    return radky
+
+
+def prehled(regs: Mapping[int, int], cesky: bool, popisy: Mapping[int, str] | None = None) -> list[dict]:
+    """Skupiny nastavení, které měnič má, s hotovými texty. `popisy` = slovní význam čísel navíc."""
     j = 0 if cesky else 1
     vysledek = []
     for s in SKUPINY:
-        casti = [x for c in s.casti if (x := _cast(c, regs, j))]
+        casti = [x for c in s.casti if (x := _cast(c, regs, j, popisy or {}))]
         if casti:
             vysledek.append({"key": s.klic, "icon": s.ikona, "name": s.nazev[j], "parts": casti})
     return vysledek

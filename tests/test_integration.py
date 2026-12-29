@@ -1,5 +1,6 @@
-"""Celá integrace proti falešnému měniči, který nedovolí nic zapsat."""
+"""Celá integrace proti falešnému měniči."""
 import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -10,7 +11,9 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.goodwe_nastaveni.const import DOMAIN
-from custom_components.goodwe_nastaveni.katalog import BLOKY_205, BLOKY_745
+from custom_components.goodwe_nastaveni.dekoder import zakoduj, zapisovatelna
+from custom_components.goodwe_nastaveni.katalog import BLOKY_205, BLOKY_745, vsechny
+from custom_components.goodwe_nastaveni.pravidla import ZAKAZANE
 
 
 class Inv:
@@ -18,16 +21,37 @@ class Inv:
         self.serial_number, self.model_name, self.firmware = sn, "GW-TEST", "01"
         self.regs, self.odmita, self.mlci = regs or {}, set(odmita), set(mlci)
         self.dotazy, self.mrtvy, self.soubezne = [], False, 0
+        self.zapisy, self.zapis_chyba, self.drzi, self.po_zapisu, self.ztrat_potvrzeni = [], None, set(), None, False
 
     def _read_command(self, reg, pocet):
         return reg, pocet
 
+    def _write_command(self, reg, hodnota):
+        return "zapis", reg, hodnota.to_bytes(2, "big")
+
+    def _write_multi_command(self, reg, data):
+        assert len(data) > 2
+        return "zapis", reg, data
+
     async def _read_from_socket(self, cmd):
         self.soubezne += 1
         assert self.soubezne == 1
-        self.dotazy.append(cmd)
+        if cmd[0] != "zapis":
+            self.dotazy.append(cmd)
         await asyncio.sleep(0)
         self.soubezne -= 1
+        if cmd[0] == "zapis":
+            self.zapisy.append((cmd[1], [int.from_bytes(cmd[2][i:i + 2], "big") for i in range(0, len(cmd[2]), 2)]))
+            if self.zapis_chyba:
+                raise self.zapis_chyba
+            for i, x in enumerate(self.zapisy[-1][1]):
+                if cmd[1] + i not in self.drzi:
+                    self.regs[cmd[1] + i] = x
+            if self.po_zapisu:
+                self.po_zapisu(cmd[1])
+            if self.ztrat_potvrzeni:
+                raise RequestFailedException("no response", 1)
+            return None
         if self.mrtvy or cmd in self.mlci:
             raise RequestFailedException("no response", 1)
         if cmd in self.odmita:
@@ -38,7 +62,8 @@ class Inv:
 
 @pytest.fixture(autouse=True)
 def _prostredi(enable_custom_integrations):
-    with patch("custom_components.goodwe_nastaveni.spravce.PAUZA", 0):
+    m = "custom_components.goodwe_nastaveni"
+    with patch(f"{m}.spravce.PAUZA", 0), patch(f"{m}.zapisy.OVERENI_PAUZA", 0), patch(f"{m}.zapisy.BMS_PAUZA", 0):
         yield
 
 
@@ -176,11 +201,187 @@ async def test_jen_spravce(hass, hass_ws_client, hass_read_only_access_token):
     k = await hass_ws_client(hass, hass_read_only_access_token)
     for typ, kw in (("list", {}), ("data", {"inverter": "x"}), ("read", {"inverter": "x"}),
                     ("backup", {"inverter": "x", "name": ""}), ("delete_backup", {"backup": "x"}),
-                    ("import", {"name": "", "data": {}})):
+                    ("import", {"name": "", "data": {}}), ("unlock", {"inverter": "x", "unlock": True}),
+                    ("write", {"inverter": "x", "item": "47510", "value": 1, "seen": [0]}),
+                    ("undo", {"inverter": "x", "change": "x"}), ("history", {"inverter": "x"}),
+                    ("battery_list", {"inverter": "x"}), ("battery_import", {"data": {}}),
+                    ("battery_select", {"inverter": "x", "input": 1, "maker": None, "series": None}),
+                    ("battery_confirm", {"inverter": "x", "change": "x", "variant": 0})):
         assert await ws(k, typ, **kw) == "unauthorized"
 
 
-def test_nic_se_nezapisuje():
-    from pathlib import Path
-    kod = "".join(p.read_text() for p in Path("custom_components/goodwe_nastaveni").glob("*.py"))
-    assert "write" not in kod.lower() and "_command(" in kod
+def test_zapisuje_jen_jedno_misto():
+    for p in Path("custom_components/goodwe_nastaveni").glob("*.py"):
+        if p.name != "zapisy.py":
+            assert "._write" not in p.read_text(), p
+
+
+def test_zakazane_registry():
+    from custom_components.goodwe_nastaveni import baterie as B
+    adresy = {a for p in vsechny() if zapisovatelna(p) for a in range(p.adr, p.adr + p.pocet)}
+    varianta = ["x", 5, 100, 500, 25, 400, 25, 90, 90, 0, 1]
+    for i in B.VSTUPY:
+        for a, h in B.zapisy_typu(i, 1, 1) + B.zapisy_mezi(i, varianta):
+            adresy |= set(range(a, a + len(h)))
+    assert 45320 in ZAKAZANE and not adresy & ZAKAZANE
+    assert not adresy & {47000, 45132, 47017, 47040, 46900, 28550, 28009, 50091}
+    assert {47509, 47510, 45251, 45356, 45400} <= adresy
+
+
+@pytest.mark.parametrize("adr,hodnota,ocek", [
+    (47510, -1, [0xFFFF]), (47510, 30001, None), (42004, 70000, None), (42004, -2, [0xFFFF, 0xFFFE]), (42004, 50000, [0, 50000]),
+    (45400, 253.0, [2530]), (45400, 253.05, None), (45400, 59.9, None), (45401, 160, [8]), (45401, 170, None),
+    (45256, 0.02, [1]), (45251, 1, [1]), (45251, 1.0, [1]), (45251, 2, None), (45251, True, None), (47500, 0, [0]),
+    (47514, 1, None), (45356, float("nan"), None), (45356, float("inf"), None), (47000, 0, None),
+])
+def test_zakoduj(adr, hodnota, ocek):
+    assert zakoduj(next(p for p in vsechny() if p.adr == adr), hodnota) == ocek
+
+
+async def test_zapis_a_vraceni(hass, hass_ws_client):
+    inv = Inv("95000ETT00000001", {47510: 6500, 28550: 0x0888})
+    _, (i,) = await spust(hass, inv)
+    k = await hass_ws_client(hass)
+
+    async def zapis(polozka, hodnota, videno):
+        return await ws(k, "write", inverter=i, item=polozka, value=hodnota, seen=videno)
+
+    assert await zapis("47510", 5000, [6500]) == "locked"
+    assert await ws(k, "unlock", inverter=i, unlock=True) is None
+    zalohy = (await ws(k, "list"))["backups"]
+    assert len(zalohy) == 1 and zalohy[0]["auto"] and not inv.zapisy
+    d = await ws(k, "data", inverter=i)
+    assert 0 < d["unlocked"] <= 900
+    polozky = {x["id"]: x for g in d["groups"] for c in g["parts"] for x in c["items"]}
+    assert polozky["45251"]["unsupported"] and polozky["28550.6"]["text"] == "no" and polozky["28550.7"]["text"] == "yes"
+    assert polozky["47510"]["edit"]["max"] == 30000 and polozky["47514"]["edit"] is None
+
+    assert await zapis("47510", 5000, [6400]) == "changed"
+    assert await zapis("47510", 99999, [6500]) == "bad_value"
+    assert await zapis("45320", 1, [0]) == "bad_value" and await zapis("47000", 1, [0]) == "bad_value"
+    assert await zapis("47510", 6500, [6500]) == {"result": "same"}
+    assert not inv.zapisy
+
+    assert (await zapis("47510", 5000, [6500]))["result"] == "ok"
+    assert inv.zapisy == [(47510, [5000])]
+    assert (await ws(k, "data", inverter=i))["registers"]["47510"] == 5000
+    assert (await ws(k, "data", backup=zalohy[0]["id"]))["registers"]["47510"] == 6500    # záloha se nemění
+    h = await ws(k, "history", inverter=i, language="cs")
+    assert h[0]["result"] == "ok" and h[0]["changes"] == [
+        {"adr": 47510, "name": "Limit dodávky", "old": "6500 W", "new": "5000 W"}]
+
+    inv.regs[47510] = 4000                         # mezitím to změnil někdo jiný
+    assert await ws(k, "undo", inverter=i, change=h[0]["id"]) == "changed"
+    inv.regs[47510] = 5000
+    assert (await ws(k, "undo", inverter=i, change=h[0]["id"]))["result"] == "ok"
+    assert inv.regs[47510] == 6500
+    assert await ws(k, "undo", inverter=i, change=h[0]["id"]) == {"result": "same"}
+
+    assert (await zapis("42004", -2, [0, 0]))["result"] == "ok" and inv.zapisy[-1] == (42004, [0xFFFF, 0xFFFE])
+    await ws(k, "unlock", inverter=i, unlock=False)
+    pocet = len(inv.zapisy)
+    assert await zapis("47510", 5000, [6500]) == "locked" and len(inv.zapisy) == pocet
+
+
+async def test_zapis_potize(hass, hass_ws_client):
+    inv = Inv("95000ETT00000001", {47510: 6500})
+    _, (i,) = await spust(hass, inv)
+    k = await hass_ws_client(hass)
+    await ws(k, "unlock", inverter=i, unlock=True)
+
+    async def zapis(hodnota):
+        return await ws(k, "write", inverter=i, item="47510", value=hodnota, seen=[inv.regs[47510]])
+
+    inv.zapis_chyba = RequestRejectedException("ILLEGAL DATA VALUE")
+    assert (await zapis(1))["result"] == "rejected"
+    inv.zapis_chyba = None
+    inv.drzi = {47510}
+    assert (await zapis(1))["result"] == "not_accepted"
+    inv.drzi = set()
+    inv.ztrat_potvrzeni = True                     # zapsalo se, jen se ztratila odpověď
+    assert (await zapis(1))["result"] == "ok"
+    inv.ztrat_potvrzeni = False
+    inv.po_zapisu = lambda _: setattr(inv, "mrtvy", True)
+    assert (await zapis(2))["result"] == "unknown"
+    assert await zapis(3) == "no_response"
+    assert [z["result"] for z in await ws(k, "history", inverter=i)] == ["unknown", "ok", "not_accepted", "rejected"]
+    inv.mrtvy = False
+    hass.data[DOMAIN].zapisy._odemceno[i] = 0      # vypršelo
+    assert await zapis(3) == "locked"
+
+
+SEZNAM = {"lists": {"205": [], "745": [
+    {"name": "Alfa", "ett": True, "series": [
+        {"name": "Věž", "index": 448, "protocol": 292, "variants": [
+            ["T5", 5, 50, 288, 25, 210, 25, 90, 80, 0, 1], ["T6", 6, 50, 345.6, 25, 252, 25, 90, 80, 0, 1]]}]},
+    {"name": "Beta", "ett": False, "series": [
+        {"name": "B", "index": 448, "protocol": 261, "variants": [["B6", 6, 50, 340, 25, 250, 25, 90, 90, 0, 1]]}]},
+]}}
+
+
+async def test_vyber_baterie(hass, hass_ws_client):
+    puvodni = {47514: 511, 47504: 510, 45350: 32, 45351: 6, 45352: 500, 45353: 2764, 45354: 500, 45355: 500, 45356: 10,
+               45357: 2764, 45358: 10, 47531: 0, 47532: 10, 47617: 448, 47618: 261, 45376: 6}
+    inv = Inv("95000ETT00000001", dict(puvodni))
+    _, (i,) = await spust(hass, inv)
+    k = await hass_ws_client(hass)
+    for spatne in ({}, {"lists": {}}, {"lists": {"205": [], "745": []}},
+                   {"lists": {"205": [], "745": [{"name": "x", "series": [
+                       {"name": "y", "index": 1, "protocol": 288, "variants": SEZNAM["lists"]["745"][0]["series"][0]["variants"]}]}]}},
+                   {"lists": {"205": [], "745": [{"name": "x", "series": [
+                       {"name": "y", "index": 1, "protocol": 2, "variants": [["T5", 5, 50, 288, 25, 210, 25, 190, 80, 0, 1]]}]}]}}):
+        assert await ws(k, "battery_import", data=spatne) == "bad_file"
+    assert await ws(k, "battery_import", data=SEZNAM) == {"series": 2}
+
+    vyber = {"inverter": i, "input": 1, "maker": 0, "series": 0}
+    assert await ws(k, "battery_select", **vyber) == "locked"
+    await ws(k, "unlock", inverter=i, unlock=True)
+    b = await ws(k, "battery_list", inverter=i)
+    assert b["inputs"] == [1, 2] and [m["offered"] for m in b["makers"]] == [True, False]
+    texty = {x["adr"]: x["text"] for g in (await ws(k, "data", inverter=i))["groups"] for c in g["parts"] for x in c["items"]}
+    assert texty[47504] == "no battery (510)" and texty[47617] == "Beta · B · B6 (448)"
+    for spatne in ({"input": 3}, {"maker": 5}, {"maker": -1}, {"series": 1}, {"series": None}):
+        assert await ws(k, "battery_select", **vyber | spatne) == "bad_value"
+    assert not inv.zapisy
+
+    r = await ws(k, "battery_select", **vyber)      # baterie se neozve
+    assert r["result"] == "ok" and r["bms"] is False and inv.zapisy == [(47514, [292]), (47504, [448])]
+    assert await ws(k, "battery_confirm", inverter=i, change=r["id"], variant=1) == "bad_value"
+
+    def prepis(adr):                                # měnič si při změně typu upraví meze sám
+        if adr == 47504:
+            inv.regs.update({45353: 1, 37002: 1, 37009: 6})
+    assert (await ws(k, "undo", inverter=i, change=r["id"]))["result"] == "ok"
+    assert {a: inv.regs[a] for a in puvodni} == puvodni
+    inv.po_zapisu, inv.zapisy = prepis, []
+    r = await ws(k, "battery_select", **vyber)
+    assert r["bms"] and r["modules"] == 6 and [v[0] for v in r["variants"]] == [1]
+    assert await ws(k, "battery_confirm", inverter=i, change=r["id"], variant=0) == "bad_value"
+    assert (await ws(k, "battery_confirm", inverter=i, change=r["id"], variant=1))["result"] == "ok"
+    assert inv.zapisy[2:] == [(45350, [50]), (45352, [3456, 250, 2520, 250, 10, 2520, 20]), (47531, [0, 10])]
+    h = await ws(k, "history", inverter=i, language="cs")
+    assert h[0]["kind"] == "battery" and [c["adr"] for c in h[0]["changes"]] == [47514, 47504, 45350, 45352, 45353, 45354, 45355, 45357, 45358]
+    inv.po_zapisu = None
+    assert (await ws(k, "undo", inverter=i, change=r["id"]))["result"] == "ok"
+    assert {a: inv.regs[a] for a in puvodni} == puvodni
+
+    inv.zapisy = []
+    r = await ws(k, "battery_select", inverter=i, input=2, maker=None, series=None)
+    assert r["result"] == "ok" and inv.zapisy == [(47618, [511]), (47617, [510])]
+
+
+async def test_priznaky_smi_mlcet(hass, hass_ws_client):
+    inv = Inv("95000ETT00000001", mlci={(28009, 1)}, odmita={(28500, 1)})
+    _, (i,) = await spust(hass, inv)
+    k = await hass_ws_client(hass)
+    assert await ws(k, "read", inverter=i) is None
+    r = (await ws(k, "data", inverter=i))["registers"]
+    assert "28009" not in r and "28500" not in r and "28550" in r
+
+
+async def test_automaticke_zalohy(hass, hass_ws_client):
+    _, (i,) = await spust(hass, Inv("95000ETT00000001"))
+    k = await hass_ws_client(hass)
+    for _ in range(7):
+        await ws(k, "unlock", inverter=i, unlock=True)
+    assert len((await ws(k, "list"))["backups"]) == 5

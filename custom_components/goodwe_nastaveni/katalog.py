@@ -13,7 +13,7 @@ from goodwe.const import SAFETY_COUNTRIES
 
 T = tuple[str, str]   # (česky, anglicky)
 
-VELIKOST = {"U16": 1, "S16": 1, "U32": 2, "S32": 2, "HEX": 1, "BCD": 1, "BITY": 1, "PF": 1, "ROZVRH1": 4, "ROZVRH2": 6,
+VELIKOST = {"U16": 1, "S16": 1, "U32": 2, "S32": 2, "HEX": 1, "BCD": 1, "BITY": 1, "PF": 1, "BIT": 1, "ROZVRH1": 4, "ROZVRH2": 6,
             "ZAKAZ": 3, "HODINY": 3}
 
 
@@ -27,10 +27,15 @@ class Polozka:
     volby: dict[int, T] | None = None
     roz: tuple[float, float] | None = None   # povolený rozsah v jednotkách `jed`
     pozn: T | None = None
+    bit: int | None = None       # jen u typu BIT: který bit registru
 
     @property
     def pocet(self) -> int:
         return VELIKOST[self.typ]
+
+    @property
+    def klic(self) -> str:
+        return str(self.adr) if self.bit is None else f"{self.adr}.{self.bit}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +59,7 @@ class Skupina:
 
 P, C, S = Polozka, Podskupina, Skupina
 VYP: dict[int, T] = {0: ("vypnuto", "off"), 1: ("zapnuto", "on")}
+ANO: dict[int, T] = {0: ("ne", "no"), 1: ("ano", "yes")}
 
 
 def zap(adr: int, cs: str, en: str, pozn: T | None = None) -> Polozka:
@@ -100,6 +106,11 @@ def soc(adr: int, cs: str, en: str, krok=1.0, pozn=None) -> Polozka:
 
 def ms(adr: int, cs: str, en: str) -> Polozka:
     return P(adr, (cs, en), "U32", 1, "ms", roz=(10, 7200000))
+
+
+def umi(adr: int, bit: int, cs: str, en: str) -> Polozka:
+    """Jeden bit příznaků, kterými měnič hlásí, co umí."""
+    return P(adr, (cs, en), "BIT", volby=ANO, bit=bit)
 
 
 EMS_CS = {
@@ -158,13 +169,13 @@ SKUPINY: list[Skupina] = [
         ]),
         C(("Vzdálené řízení (EMS)", "Remote control (EMS)"), [
             P(47511, ("Režim EMS", "EMS mode"), volby=EMS),
-            w(47512, "Výkon EMS", "EMS power"),
+            w(47512, "Výkon EMS", "EMS power", roz=(0, 30000)),
             P(42000, ("Režim EMS (nový registr)", "EMS mode (new register)"), volby=EMS),
-            w(42001, "Výkon EMS (nový registr)", "EMS power (new register)", "U32"),
+            w(42001, "Výkon EMS (nový registr)", "EMS power (new register)", "U32", (0, 100000)),
             P(47505, ("Po ztrátě spojení s EMS", "When EMS connection is lost"), volby=PO_VYPADKU),
         ]),
         C(("Omezení špiček odběru", "Peak shaving"), [
-            w(47542, "Odběr, od kterého pomáhá baterie", "Import threshold", "U32"),
+            w(47542, "Odběr, od kterého pomáhá baterie", "Import threshold", "U32", (0, 100000)),
             soc(47544, "Rezerva baterie pro špičky", "Battery reserve for peaks"),
         ]),
         C(("Rozvrhy", "Schedules"), [
@@ -181,16 +192,16 @@ SKUPINY: list[Skupina] = [
     S("dodavka", "mdi:transmission-tower-export", ("Dodávka do sítě", "Grid export"), [
         C(("Limit dodávky", "Export limit"), [
             zap(47509, "Omezení dodávky", "Export limit"),
-            w(47510, "Limit dodávky", "Export limit value", "S16"),
+            w(47510, "Limit dodávky", "Export limit value", "S16", (-30000, 30000)),
             zap(42003, "Omezení dodávky (nový registr)", "Export limit (new register)"),
             w(42004, "Limit dodávky (nový registr)", "Export limit value (new register)", "S32", (-50000, 50000)),
             zap(47599, "Tvrdý limit (odpojí měnič)", "Hard limit (trips the inverter)"),
         ]),
         C(("Limit po fázích", "Per-phase limit"), [
             zap(47534, "Omezení po fázích", "Per-phase limit"),
-            w(47535, "Limit L1", "Limit L1", "S16"),
-            w(47536, "Limit L2", "Limit L2", "S16"),
-            w(47537, "Limit L3", "Limit L3", "S16"),
+            w(47535, "Limit L1", "Limit L1", "S16", (-30000, 30000)),
+            w(47536, "Limit L2", "Limit L2", "S16", (-30000, 30000)),
+            w(47537, "Limit L3", "Limit L3", "S16", (-30000, 30000)),
         ]),
         C(("Limit podle času", "Time-based limit"), [
             P(49250, ("Řízení limitu", "Limit control mode"), volby={
@@ -641,6 +652,29 @@ SKUPINY: list[Skupina] = [
                "German rule EnWG 14a, applies to charging the battery from the grid")),
         ]),
     ]),
+    S("podpora", "mdi:check-decagram-outline", ("Podpora funkcí", "Supported features"), [
+        C(("Co měnič podle sebe umí", "What the inverter says it supports"), [
+            umi(28550, 6, "Hledání výkonu při zastínění", "Shadow scan"),
+            P(28009, ("Detekce oblouku (AFCI)", "Arc fault detection (AFCI)"), volby={0: ANO[1], 255: ANO[0]}),
+            umi(28501, 0, "Ostrovní provoz", "Off-grid operation"),
+            umi(28500, 7, "Mikrosíť", "Microgrid"),
+            umi(28502, 0, "Funkce dobíjení baterie", "Battery recharge function"),
+            umi(28500, 2, "Bateriové stojany (racky)", "Battery racks"),
+            umi(28500, 12, "Společná sběrnice baterií", "Common battery busbar"),
+            umi(28500, 8, "Dva elektroměry", "Two meters"),
+            umi(28550, 0, "Kontrola proudových traf a vlastní test", "CT check and self-test"),
+            umi(28501, 3, "Dálkové omezení DRED a RCR", "DRED and RCR"),
+            umi(28501, 4, "Nové DRED a RCR", "New DRED and RCR"),
+            umi(28501, 1, "Změna rychlosti RS485", "RS485 baud rate setting"),
+            umi(28500, 14, "Paralelní provoz přes RS485", "Parallel operation over RS485"),
+            umi(28550, 7, "Nastavení jmenovitého proudu (ESA)", "Rated current setting (ESA)"),
+            umi(28550, 3, "Režim malého proudu", "Low current mode"),
+            umi(28550, 4, "Kontrola ventilátorů", "Fan check"),
+            umi(28500, 4, "Obnovení továrního nastavení", "Factory reset"),
+            umi(28500, 6, "Aktualizace BMS", "BMS update"),
+            umi(28500, 9, "Aktualizace displeje", "Display update"),
+        ]),
+    ]),
     S("nezname", "mdi:help-circle-outline", ("Neznámé", "Unknown"), [
         C(("Registry s neznámým významem (surově)", "Registers of unknown meaning (raw)"), [
             P(a, (f"Registr {a}", f"Register {a}")) for a in (45598, 47507, 47513, 47616, 47761, 49252)
@@ -650,6 +684,7 @@ SKUPINY: list[Skupina] = [
 
 # Položky, které v dostupných Modbus manuálech nejsou (rozsahy od–do, platí jen pro položky katalogu).
 MIMO_MANUAL: frozenset[int] = frozenset(a for od, do in (
+    (28009, 28550),
     (45270, 45270), (45287, 45287), (45300, 45309), (45359, 45359), (45384, 45384), (45597, 46900),
     (47010, 47010), (47456, 47504), (47507, 47507), (47513, 47513), (47617, 47617), (47745, 50091),
 ) for a in range(od, do + 1))
@@ -677,6 +712,9 @@ BLOKY_745 = SPOLECNE + [
     (47456, 1), (47464, 1), (47479, 1), (47547, 48), (47595, 24), (47743, 1), (47744, 1), (47745, 18),
     (47832, 2), (47834, 6), (47840, 30), (47870, 1), (47874, 5), (47897, 1), (49250, 1), (49252, 1), (50091, 1),
 ]
+# Co měnič umí. Mlčení tu není výpadek, čte se to po jednom a až nakonec.
+BLOKY_PODPORA: list[tuple[int, int]] = [(28009, 1), (28500, 1), (28501, 1), (28502, 1), (28550, 1)]
+BLOKY_745 += BLOKY_PODPORA
 
 
 def vsechny() -> list[Polozka]:

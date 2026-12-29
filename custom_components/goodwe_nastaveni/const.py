@@ -1,9 +1,16 @@
 DOMAIN = "goodwe_nastaveni"
 GOODWE_DOMAIN = "goodwe"
-VERZE = "0.2.1"
+VERZE = "0.3.0"
 PANEL_URL = "goodwe-nastaveni"
 STATIC_URL = f"/{DOMAIN}_static"
 REG_KONTROLA = 47000        # odpoví každý podporovaný měnič; pozná se tím mlčení od výpadku
 PAUZA = 0.05                # mezi bloky, ať se dostane na řadu i integrace GoodWe
 MAX_ZALOH = 50
 MAX_REGISTRU = 5000         # v otevíraném souboru
+MAX_AUTOMATICKYCH = 5       # záloh uložených při odemčení, na jeden měnič
+MAX_HISTORIE = 200          # změn na jeden měnič
+ODEMCENO_S = 15 * 60
+OVERENI_PAUZA = 1.0         # než se zapsaná hodnota čte zpět
+OVERENI_POKUSY = 3
+BMS_PAUZA = 5.0             # po změně typu baterie; dohromady půl minuty
+BMS_POKUSY = 6

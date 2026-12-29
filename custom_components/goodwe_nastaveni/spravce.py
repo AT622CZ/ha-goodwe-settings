@@ -1,4 +1,4 @@
-"""Čtení nastavení z měničů a ukládání záloh. Do měniče se nic nezapisuje."""
+"""Čtení nastavení z měničů, zálohy, historie změn a seznam baterií. Zapisuje jen zapisy.py."""
 
 from __future__ import annotations
 
@@ -15,8 +15,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, GOODWE_DOMAIN, MAX_REGISTRU, MAX_ZALOH, PAUZA, REG_KONTROLA, VERZE
-from .katalog import BLOKY_205, BLOKY_745
+from . import baterie as B
+from .const import (
+    DOMAIN, GOODWE_DOMAIN, MAX_AUTOMATICKYCH, MAX_REGISTRU, MAX_ZALOH, PAUZA, REG_KONTROLA, VERZE,
+)
+from .katalog import BLOKY_205, BLOKY_745, BLOKY_PODPORA
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -45,18 +48,27 @@ def _firmware(inv) -> str:
 class Spravce:
     """Poslední načtené hodnoty měničů a uložené zálohy.
 
-    Uložená podoba: {"cteni": {unique_id: záznam}, "zalohy": {id: záznam}, "mlci": {unique_id: {...}}}
+    Uložená podoba: {"cteni": {unique_id: záznam}, "zalohy": {id: záznam}, "mlci": {unique_id: {...}},
+     "historie": {unique_id: [změna]}}; seznam baterií má vlastní soubor.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self._store: Store = Store(hass, 1, DOMAIN)
         self._zamky: dict[str, asyncio.Lock] = {}
-        self.data: dict = {"cteni": {}, "zalohy": {}, "mlci": {}}
+        self._cte: set[str] = set()
+        self._store_baterie: Store = Store(hass, 1, f"{DOMAIN}_baterie")
+        self.data: dict = {"cteni": {}, "zalohy": {}, "mlci": {}, "historie": {}}
+        self.baterie: dict = {}
+        self.zapisy = None       # Zapisovac, doplní se při startu integrace
 
     async def async_nacti_ulozene(self) -> None:
         if d := await self._store.async_load():
             self.data.update(d)
+        self.baterie = await self._store_baterie.async_load() or {}
+
+    async def async_uloz_data(self) -> None:
+        await self._store.async_save(self.data)
 
     # --- měniče -------------------------------------------------------------
 
@@ -76,6 +88,31 @@ class Spravce:
             return None
         return getattr(getattr(e, "runtime_data", None), "inverter", None)
 
+    def zamek(self, entry_id: str) -> asyncio.Lock:
+        """Jeden na měnič, společný pro čtení i zápis."""
+        return self._zamky.setdefault(self._klic(self._entry(entry_id)), asyncio.Lock())
+
+    def menic(self, entry_id: str):
+        inv = self._menic(self._entry(entry_id))
+        if inv is None:
+            raise Chyba("unavailable")
+        if bloky(inv) is None:
+            raise Chyba("unsupported")
+        return inv
+
+    def registry(self, entry_id: str) -> dict[str, int]:
+        return (self.zaznam(entry_id, None) or {}).get("registry", {})
+
+    def oprav(self, entry_id: str, adr: int, hodnoty: list[int]) -> None:
+        """Doplní čerstvě přečtené registry do posledního načtení."""
+        regs = self.registry(entry_id)
+        for i, x in enumerate(hodnoty):
+            if str(adr + i) in regs:
+                regs[str(adr + i)] = x
+
+    def historie(self, entry_id: str) -> list[dict]:
+        return self.data["historie"].setdefault(self._klic(self._entry(entry_id)), [])
+
     def seznam(self) -> dict:
         menice = []
         for e in self.hass.config_entries.async_entries(GOODWE_DOMAIN):
@@ -91,20 +128,27 @@ class Spravce:
             })
         zalohy = [
             {"id": k, "name": z["nazev"], "inverter": z["menic"], "time": z["cas"],
-             "template": z.get("sablona", False)}
+             "template": z.get("sablona", False), "auto": z.get("auto", False)}
             for k, z in self.data["zalohy"].items()
         ]
-        return {"inverters": menice, "backups": sorted(zalohy, key=lambda z: z["time"], reverse=True)}
+        return {"inverters": menice, "backups": sorted(zalohy, key=lambda z: z["time"], reverse=True),
+                "battery_list": bool(self.baterie)}
 
     async def async_cti(self, entry_id: str) -> None:
         """Přečte celé nastavení; při výpadku nechá předchozí hodnoty."""
         e = self._entry(entry_id)
         klic = self._klic(e)
-        zamek = self._zamky.setdefault(klic, asyncio.Lock())
-        if zamek.locked():     # už se čte, jen se počká na výsledek
-            async with zamek:
+        if klic in self._cte:     # už se čte, jen se počká na výsledek
+            async with self.zamek(entry_id):
                 return
-        async with zamek:
+        self._cte.add(klic)
+        try:
+            await self._cti_vse(e, klic)
+        finally:
+            self._cte.discard(klic)
+
+    async def _cti_vse(self, e: ConfigEntry, klic: str) -> None:
+        async with self.zamek(e.entry_id):
             inv = self._menic(e)
             if inv is None:
                 raise Chyba("unavailable")
@@ -128,7 +172,7 @@ class Spravce:
                     _LOGGER.debug("%s: blok %d/%d bez odpovědi", e.title, adr, pocet)
                     # Mlčet na neznámý registr umí jen starší platforma. Jinak, nebo když blok
                     # minule odpověděl, je to výpadek a neúplné nastavení se nesmí uložit.
-                    if plan is not BLOKY_205 or str(adr) in minule:
+                    if (plan is not BLOKY_205 and (adr, pocet) not in BLOKY_PODPORA) or str(adr) in minule:
                         raise Chyba("no_response")
                     mlci.add((adr, pocet))
                     self.data["mlci"][klic] = {
@@ -150,12 +194,12 @@ class Spravce:
         """None, když měnič na blok mlčí i napodruhé, ale jinak odpovídá."""
         for _ in range(2):
             try:
-                return await self._blok(inv, adr, pocet)
+                return await self.blok(inv, adr, pocet)
             except RequestRejectedException:
                 raise
             except InverterError:
                 try:
-                    await self._blok(inv, REG_KONTROLA, 1)
+                    await self.blok(inv, REG_KONTROLA, 1)
                 except RequestRejectedException:
                     raise Chyba("no_response") from None
                 except InverterError as err:
@@ -163,7 +207,7 @@ class Spravce:
         return None
 
     @staticmethod
-    async def _blok(inv, adr: int, pocet: int) -> bytes:
+    async def blok(inv, adr: int, pocet: int) -> bytes:
         odpoved = await inv._read_from_socket(inv._read_command(adr, pocet))  # noqa: SLF001
         b = odpoved.response_data()
         if len(b) < 2 * pocet:
@@ -184,25 +228,54 @@ class Spravce:
         z = self.zaznam(entry_id, None)
         if z is None:
             raise Chyba("not_read")
-        if len(self.data["zalohy"]) >= MAX_ZALOH:
+        if sum(not x.get("auto") for x in self.data["zalohy"].values()) >= MAX_ZALOH:
             raise Chyba("too_many")
         klic = uuid.uuid4().hex
-        self.data["zalohy"][klic] = {**z, "nazev": nazev.strip() or z["menic"]}
+        self.data["zalohy"][klic] = {**z, "registry": dict(z["registry"]), "nazev": nazev.strip() or z["menic"]}
         await self._store.async_save(self.data)
         return klic
+
+    async def async_uloz_automaticky(self, entry_id: str) -> None:
+        """Záloha před odemčením zápisu; drží se jen několik posledních od každého měniče."""
+        klic, z = self._klic(self._entry(entry_id)), self.zaznam(entry_id, None)
+        if z is None:
+            raise Chyba("not_read")
+        self.data["zalohy"][uuid.uuid4().hex] = {**z, "registry": dict(z["registry"]), "nazev": z["menic"], "auto": klic}
+        moje = sorted((x["cas"], k) for k, x in self.data["zalohy"].items() if x.get("auto") == klic)
+        for _, k in moje[:-MAX_AUTOMATICKYCH]:
+            del self.data["zalohy"][k]
+        await self.async_uloz_data()
+
+    # --- baterie ------------------------------------------------------------
+
+    def seznam_baterii(self, inv) -> list[dict]:
+        return self.baterie.get("745" if bloky(inv) is BLOKY_745 else "205", [])
+
+    def popisy_baterii(self, regs: dict[int, int], cesky: bool) -> dict[int, str]:
+        """Jména nastavených baterií; novější platforma se pozná podle druhého vstupu."""
+        return B.popisy(self.baterie.get("745" if B.VSTUPY[2].index in regs else "205", []), regs, cesky)
+
+    async def async_nacti_baterie(self, data: dict) -> int:
+        """Uloží seznam baterií ze souboru a vrátí počet řad."""
+        seznam = B.over(data)
+        if seznam is None:
+            raise Chyba("bad_file")
+        self.baterie = seznam
+        await self._store_baterie.async_save(seznam)
+        return len({(v["name"], r["name"]) for s in seznam.values() for v in s for r in v["series"]})
 
     async def async_otevri(self, nazev: str, data: dict) -> str:
         """Uloží nastavení ze staženého souboru jako šablonu. Do měniče se nic neposílá."""
         try:
             regs = {str(int(a)): h for a, h in data["registers"].items()}
             ok = 0 < len(regs) <= MAX_REGISTRU and all(
-                40000 <= int(a) < 60000 and type(h) is int and 0 <= h <= 0xFFFF for a, h in regs.items())
+                (28000 <= int(a) < 29000 or 40000 <= int(a) < 60000) and type(h) is int and 0 <= h <= 0xFFFF for a, h in regs.items())
             cas = dt_util.parse_datetime(str(data["time"]))
         except (KeyError, TypeError, ValueError, AttributeError) as err:
             raise Chyba("bad_file") from err
         if not ok or cas is None:
             raise Chyba("bad_file")
-        if len(self.data["zalohy"]) >= MAX_ZALOH:
+        if sum(not x.get("auto") for x in self.data["zalohy"].values()) >= MAX_ZALOH:
             raise Chyba("too_many")
 
         def t(klic: str) -> str:
