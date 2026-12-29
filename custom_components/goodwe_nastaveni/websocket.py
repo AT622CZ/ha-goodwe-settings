@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
+from .akce import HODINY, HODINY_NAZEV, PRIKAZY
 from .const import DOMAIN
 from .dekoder import prehled, zmena
 from .spravce import Chyba, Spravce
@@ -53,6 +54,10 @@ async def ws_data(spravce: Spravce, msg: dict) -> dict | None:
         "name": z.get("nazev") or z["menic"], "inverter": z["menic"], "model": z["model"],
         "firmware": z["firmware"], "time": z["cas"], "registers": z["registry"],
         "groups": prehled(regs, cesky, spravce.popisy_baterii(regs, cesky)),
+        "commands": [
+            {"id": k, "name": p.nazev[not cesky], "note": p.popis[not cesky], "warn": p.varovani}
+            for k, p in PRIKAZY.items()
+        ] if "inverter" in msg else [],
         "unlocked": spravce.zapisy.zbyva(msg["inverter"]) if "inverter" in msg else 0,
     }
 
@@ -104,7 +109,7 @@ async def ws_unlock(spravce: Spravce, msg: dict) -> None:
 
 @websocket_api.websocket_command({
     vol.Required("type"): f"{DOMAIN}/write", vol.Required("inverter"): str, vol.Required("item"): str,
-    vol.Required("value"): vol.Any(int, float), vol.Required("seen"): [int],
+    vol.Required("value"): vol.Any(int, float, dict, None), vol.Required("seen"): [int],
 })
 @_prikaz
 async def ws_write(spravce: Spravce, msg: dict) -> dict:
@@ -118,8 +123,9 @@ async def ws_write(spravce: Spravce, msg: dict) -> dict:
 @_prikaz
 async def ws_history(spravce: Spravce, msg: dict) -> list[dict]:
     j = 0 if msg["language"].startswith("cs") else 1
+    prikazy = {k: p.nazev[j] for k, p in PRIKAZY.items()} | {HODINY: HODINY_NAZEV[j]}
     return [
-        {k: z[k] for k in ("id", "time", "kind", "user", "result")} | {"changes": [
+        {k: z[k] for k in ("id", "time", "kind", "user", "result")} | {"command": prikazy.get(z.get("command")), "changes": [
             r for x in z["changes"] if x["new"] is not None for r in zmena(x["adr"], x["old"], x["new"], j)
         ]} for z in reversed(spravce.historie(msg["inverter"]))
     ]
@@ -131,6 +137,23 @@ async def ws_history(spravce: Spravce, msg: dict) -> list[dict]:
 @_prikaz
 async def ws_undo(spravce: Spravce, msg: dict) -> dict:
     return await spravce.zapisy.async_vrat(msg["inverter"], msg["change"], msg["kdo"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/command", vol.Required("inverter"): str, vol.Required("command"): str,
+})
+@_prikaz
+async def ws_command(spravce: Spravce, msg: dict) -> dict:
+    return await spravce.zapisy.async_prikaz(msg["inverter"], msg["command"], msg["kdo"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/apply", vol.Required("inverter"): str, vol.Required("backup"): str,
+    vol.Required("items"): {str: [int]},
+})
+@_prikaz
+async def ws_apply(spravce: Spravce, msg: dict) -> dict:
+    return await spravce.zapisy.async_prenes(msg["inverter"], msg["backup"], msg["items"], msg["kdo"])
 
 
 @websocket_api.websocket_command({
@@ -164,6 +187,7 @@ async def ws_battery_confirm(spravce: Spravce, msg: dict) -> dict:
 def async_registruj(hass: HomeAssistant) -> None:
     for c in (
         ws_list, ws_data, ws_read, ws_backup, ws_import, ws_delete, ws_unlock, ws_write, ws_history, ws_undo,
+        ws_command, ws_apply,
         ws_battery_list, ws_battery_select, ws_battery_confirm,
     ):
         websocket_api.async_register_command(hass, c)

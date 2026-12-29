@@ -20,14 +20,25 @@ const TXT = {
       backup: "Může se to dotknout zásuvek a spotřebičů na zálohovaném výstupu, i tím, že na chvíli zůstanou bez proudu.",
       ems: "Vzdálené řízení používají i automatizace. Můžou tuhle hodnotu hned zase přepsat.",
       load: "Spíná to kontakt měniče a s ním i to, co je na něj připojené.",
+      mode: "Změna režimu vypne vzdálené řízení EMS a měnič při ní většinou smaže nastavené nabíjecí časy. Vrátit je jde z historie změn.",
+      island: "Měnič se odpojí od sítě, i když síť je. Bez nabité baterie zůstanou spotřebiče na zálohovaném výstupu bez proudu a nic se nedodává.",
+      stop: "Měnič přestane dodávat, nabíjet i vybíjet. Může se to dotknout i spotřebičů na zálohovaném výstupu.",
     },
     result: {
       ok: "Zapsáno a ověřeno.", same: "Měnič už tuhle hodnotu má, nic se nezapsalo.", rejected: "Měnič zápis odmítl, hodnota se nezměnila.",
       not_accepted: "Měnič zápis přijal, ale po přečtení má jinou hodnotu.", unknown: "Po zápisu měnič neodpovídá, výsledek není jistý. Načtěte nastavení znovu.",
-      sent: "Odesláno, výsledek není známý.",
+      sent: "Odesláno, výsledek není známý.", done: "Měnič příkaz přijal.", partial: "Část hodnot měnič nepřijal.",
     },
     history: "Historie změn", noHistory: "Zatím se nic neměnilo.", undo: "Vrátit", undoAsk: "Vrátit hodnoty, které platily před touto změnou?",
-    kind: { setting: "změna", undo: "vrácení", battery: "výběr baterie" },
+    kind: { setting: "změna", undo: "vrácení", battery: "výběr baterie", mode: "změna režimu", command: "příkaz", template: "přenos ze šablony" },
+    commands: "Jednorázové příkazy", cmdLocked: "Pro příkazy odemkněte zápis.", run: "Provést", clockSet: "Nastavit podle Home Assistantu",
+    clockAsk: "Zapíše do měniče aktuální čas z Home Assistantu.",
+    transfer: "Přenést do měniče", pickAll: "Vybrat zobrazené", pickNone: "Zrušit výběr", picked: "vybráno", failed: "Nepřijato:",
+    transferHint: "Zaškrtněte rozdíly, které se mají z pravého sloupce zapsat do měniče.", transferLocked: "Pro přenos rozdílů do měniče odemkněte zápis.",
+    transferAsk: "Hodnoty se zapíšou jedna po druhé a každá se ověří. Jedna trvá asi dvě vteřiny.", transferNo: "nepřenáší se",
+    sch: { kind: "Druh", on: "Zapnuto", start: "Od", end: "Do", days: "Dny", months: "Měsíce", power: "Výkon", soc: "Nabít do", socPeak: "Rezerva baterie",
+      charge: "Nabíjet", discharge: "Vybíjet", dir: "Co dělat", limit: "Nejvyšší prodej do začátku", threshold: "Odběr, od kterého pomáhá baterie", del: "Smazat rozvrh", empty: "nenastaveno", bad: "Zkontrolujte časy (nesmí být stejné), dny, měsíce a výkon.",
+      dayNames: ["Ne", "Po", "Út", "St", "Čt", "Pá", "So"], monthNames: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"] },
     bat: "Výběr baterie", batInput: "Baterie", batPick: "Vybrat baterii", maker: "Výrobce", series: "Řada", batNone: "Bez baterie",
     batLocked: "Pro výběr odemkněte zápis.", offered: "Pro tento měnič", notOffered: "Výrobce měniče pro tento typ nenabízí", unknownBat: "není v seznamu",
     batWarn: "Zapíše se typ baterie a měnič s ní na chvíli přeruší spojení. Vyberte přesně tu, která je připojená.",
@@ -63,14 +74,25 @@ const TXT = {
       backup: "This can affect sockets and appliances on the backup output, including a short loss of power.",
       ems: "Automations use remote control too. They may overwrite this value right away.",
       load: "This switches a contact of the inverter and whatever is connected to it.",
+      mode: "Changing the mode turns remote control (EMS) off and usually makes the inverter delete the charging schedules. They can be restored from the change history.",
+      island: "The inverter disconnects from the grid even when the grid is present. Without a charged battery the backup output loses power and nothing is exported.",
+      stop: "The inverter stops exporting, charging and discharging. This can also affect appliances on the backup output.",
     },
     result: {
       ok: "Written and verified.", same: "The inverter already has this value, nothing was written.", rejected: "The inverter rejected the write, the value did not change.",
       not_accepted: "The inverter accepted the write but reads back a different value.", unknown: "The inverter does not answer after the write, the result is uncertain. Read the settings again.",
-      sent: "Sent, result unknown.",
+      sent: "Sent, result unknown.", done: "The inverter accepted the command.", partial: "The inverter did not take some of the values.",
     },
     history: "Change history", noHistory: "Nothing has been changed yet.", undo: "Undo", undoAsk: "Restore the values from before this change?",
-    kind: { setting: "change", undo: "undo", battery: "battery selection" },
+    kind: { setting: "change", undo: "undo", battery: "battery selection", mode: "mode change", command: "command", template: "template transfer" },
+    commands: "One-off commands", cmdLocked: "Unlock writing to run commands.", run: "Run", clockSet: "Set from Home Assistant",
+    clockAsk: "Writes the current Home Assistant time to the inverter.",
+    transfer: "Transfer to inverter", pickAll: "Select shown", pickNone: "Clear selection", picked: "selected", failed: "Not taken:",
+    transferHint: "Tick the differences that should be written from the right column to the inverter.", transferLocked: "Unlock writing to transfer differences to the inverter.",
+    transferAsk: "The values are written one by one and each is verified. One takes about two seconds.", transferNo: "not transferable",
+    sch: { kind: "Kind", on: "Enabled", start: "From", end: "To", days: "Days", months: "Months", power: "Power", soc: "Charge up to", socPeak: "Battery reserve",
+      charge: "Charge", discharge: "Discharge", dir: "Action", limit: "Maximum export until then", threshold: "Import threshold", del: "Delete schedule", empty: "not set", bad: "Check the times (they must differ), days, months and power.",
+      dayNames: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], monthNames: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] },
     bat: "Battery selection", batInput: "Battery", batPick: "Select battery", maker: "Manufacturer", series: "Series", batNone: "No battery",
     batLocked: "Unlock writing to select.", offered: "For this inverter", notOffered: "Not offered by the vendor for this type", unknownBat: "not in the list",
     batWarn: "The battery type will be written and the inverter briefly loses contact with the battery. Select exactly the one that is connected.",
@@ -143,6 +165,18 @@ dialog input[type=number] { font:inherit; font-size:16px; padding:9px 10px; bord
 dialog .warn { padding:10px 12px; border-radius:8px; background:color-mix(in srgb, var(--warning-color, #ffa600) 16%, transparent); }
 dialog .btns { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:16px; }
 dialog dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0 0 12px; font-size:14px; }
+dialog input[type=time] { font:inherit; font-size:16px; padding:8px 10px; border-radius:8px; width:100%; box-sizing:border-box;
+  border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); }
+dialog .two { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+fieldset { border:0; padding:0; margin:0 0 12px; display:flex; flex-wrap:wrap; gap:6px; }
+fieldset legend { font-size:12px; color:var(--secondary-text-color); margin-bottom:4px; padding:0; }
+fieldset label { position:relative; }
+fieldset input { position:absolute; opacity:0; inset:0; margin:0; width:100%; height:100%; cursor:pointer; }
+fieldset span { display:block; min-width:20px; text-align:center; font-size:13px; padding:7px 8px; border-radius:8px; border:1px solid var(--divider-color); }
+fieldset input:checked + span { background:var(--primary-color); color:var(--text-primary-color, #fff); border-color:transparent; }
+fieldset input:focus-visible + span { outline:2px solid var(--primary-color); outline-offset:2px; }
+.n label { display:flex; gap:8px; align-items:flex-start; } .n label input { margin:3px 0 0; flex:none; }
+.pre { max-height:40vh; overflow:auto; font-size:13px; margin-bottom:12px; } .pre div { padding:3px 0; }
 dialog dt { color:var(--secondary-text-color); } dialog dd { margin:0; text-align:right; overflow-wrap:anywhere; }
 @media (max-width:600px) { main { padding:10px; } .row { padding:9px 12px; gap:8px; } }
 `;
@@ -163,7 +197,7 @@ class GoodweNastaveniPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.s = { list: null, src: null, cmp: "", a: null, b: null, group: "", q: "", unused: false, diffs: false, noman: false, busy: false, err: null, done: null, until: 0, hist: null, bats: null };
+    this.s = { list: null, src: null, cmp: "", a: null, b: null, group: "", q: "", unused: false, diffs: false, noman: false, busy: false, err: null, done: null, until: 0, hist: null, bats: null, sel: new Set() };
   }
 
   set hass(hass) {
@@ -209,7 +243,7 @@ class GoodweNastaveniPanel extends HTMLElement {
     const n = (this._n = (this._n || 0) + 1);
     const [a, b] = await Promise.all([this._fetch(this.s.src), this._fetch(this.s.cmp)]);
     if (n !== this._n) return;
-    this.s.a = a; this.s.b = b;
+    this.s.a = a; this.s.b = b; this.s.sel = new Set();
     this._setLock(a?.unlocked || 0);
     this.s.hist = this.s.hist && this._inverter ? await this._ws("history", { inverter: this._inverter, language: this.lang }) : null;
     this.s.bats = null;
@@ -240,7 +274,7 @@ class GoodweNastaveniPanel extends HTMLElement {
     const d = h("dialog", { "aria-label": title });
     d.addEventListener("close", () => d.remove());
     d.addEventListener("cancel", (e) => { if (d.busy) e.preventDefault(); });
-    d.fill = (...kids) => d.replaceChildren(h("h2", {}, title), ...kids.flat().filter(Boolean));
+    d.fill = (...kids) => d.replaceChildren(h("h2", {}, title), ...kids.flat(3).filter(Boolean));
     this.shadowRoot.append(d);
     d.showModal();
     return d;
@@ -268,15 +302,142 @@ class GoodweNastaveniPanel extends HTMLElement {
 
   _lock() { this._do(async () => { await this._ws("unlock", { inverter: this._inverter, unlock: false }); await this._refresh(); }); }
 
+  // odešle zápis z dialogu, zavře ho a ukáže výsledek
+  async _send(d, name, type, data, after) {
+    const t = this.t;
+    d.busy = true;
+    d.fill(h("p", {}, t.writing));
+    let msg, bad = false;
+    try {
+      const r = await this._ws(type, { inverter: this._inverter, ...data });
+      msg = t.result[r.result]; bad = !["ok", "same", "done"].includes(r.result);
+      if (r.failed?.length) msg += ` ${t.failed} ${r.failed.map((a) => this._nameOf(a)).join(", ")}`;
+    } catch (x) { msg = this._error(x); bad = true; }
+    d.busy = false;
+    d.close();
+    msg = name ? `${name}: ${msg}` : msg;
+    await this._do(() => this._refresh(bad ? null : msg));
+    if (bad) { this.s.err = msg; this._render(); } else if (after) after(msg);
+  }
+
+  _nameOf(adr) { return this.s.a.groups.flatMap((g) => g.parts.flatMap((p) => p.items)).find((i) => i.adr === adr)?.name || String(adr); }
+
+  // potvrzení s varováním; `go` se spustí až po souhlasu
+  _confirm(d, body, warn, label, back, go) {
+    const t = this.t, ok = h("button", { class: "hl", disabled: !!warn, onclick: go }, label);
+    d.fill(body, warn ? [h("p", { class: "warn" }, t.warn[warn]),
+      h("label", { class: "chk" }, h("input", { type: "checkbox", onchange: (e) => { ok.disabled = !e.target.checked; } }), t.understand)] : null,
+      this._btns(h("button", { onclick: back || (() => d.close()) }, back ? t.back : t.cancel), ok));
+  }
+
+  _change(item) {
+    if (item.edit.command) this._command({ id: item.edit.command, name: item.name, note: this.t.clockAsk, warn: null });
+    else if (item.edit.schedule) this._schedule(item);
+    else this._edit(item);
+  }
+
+  _command(c) {
+    const d = this._dialog(c.name);
+    this._confirm(d, h("p", {}, c.note), c.warn, this.t.run, null, () => this._send(d, c.name, "command", { command: c.id }));
+  }
+
+  _cmdView() {
+    const t = this.t, c = this.s.a.commands || [];
+    return c.length ? h("section", {}, h("h2", {}, t.commands, this._open_ ? null : h("small", {}, t.cmdLocked)), c.map((x) => h("div", { class: "row" },
+      h("div", { class: "n" }, x.name, h("small", {}, x.note)),
+      h("div", { class: "v" }, this._open_ ? h("button", { "aria-label": `${t.run}: ${x.name}`, onclick: () => this._command(x) }, t.run) : null)))) : null;
+  }
+
+  _schedule(item) {
+    const t = this.t, T = t.sch, e = item.edit, S = e.schedule, d = this._dialog(item.name), name = this.s.a.inverter;
+    const v = S.value || { kind: S.kinds[0].id, on: true, start: "00:00", end: "06:00", days: 127, power: null, soc: 100, months: 4095 };
+    const field = (label, input) => h("label", { class: "f" }, label, input);
+    const num = (value, min, max, step) => h("input", { type: "number", inputmode: "decimal", min, max, step, value: value ?? "" });
+    const bits = (legend, names, order, mask) => {
+      const boxes = order.map((i) => [i, h("input", { type: "checkbox", checked: !!(mask >> i & 1) })]);
+      const el = h("fieldset", {}, h("legend", {}, legend), boxes.map(([i, b]) => h("label", {}, b, h("span", {}, names[i]))));
+      return { el, get: () => boxes.reduce((m, [i, b]) => m | (b.checked ? 1 << i : 0), 0) };
+    };
+    const kind = h("select", { onchange: () => form() }, S.kinds.map((k) => h("option", { value: k.id }, k.name)));
+    kind.value = v.kind;
+    const on = h("input", { type: "checkbox", checked: v.on }), start = h("input", { type: "time", value: v.start }), end = h("input", { type: "time", value: v.end });
+    const days = bits(T.days, T.dayNames, [1, 2, 3, 4, 5, 6, 0], v.days), months = bits(T.months, T.monthNames, [...Array(12).keys()], v.months || 4095);
+    const dir = h("select", { onchange: () => form() }, h("option", { value: "-1" }, T.charge), h("option", { value: "1" }, T.discharge));
+    dir.value = v.power > 0 && S.kinds[0].signed ? "1" : "-1";
+    const soc = num(v.soc, 0, 100, 1), err = h("p", { role: "alert" });
+    let power = num(v.power === null ? null : Math.abs(v.power), 0, 100, 1), K;
+    const form = () => {
+      K = S.kinds.find((k) => k.id === Number(kind.value));
+      const has = (f) => K.fields.includes(f), peak = K.id === 3;
+      if (K.power) power = num(power.value, K.signed ? K.power[2] : K.power[0], K.power[1], K.power[2]);
+      d.fill(
+        h("dl", {}, h("dt", {}, t.now), h("dd", {}, item.text), h("dt", {}, t.register), h("dd", {}, String(item.adr))),
+        S.kinds.length > 1 ? field(T.kind, kind) : null,
+        h("label", { class: "chk" }, on, T.on),
+        h("div", { class: "two" }, field(T.start, start), has("end") ? field(T.end, end) : null),
+        has("days") ? days.el : null,
+        K.power ? h("div", { class: "two" }, K.signed ? field(T.dir, dir) : null,
+          field(`${peak ? T.threshold : K.signed ? T.power : T.limit} (${K.power[3]})`, power)) : null,
+        has("soc") && (peak || dir.value === "-1") ? field(`${peak ? T.socPeak : T.soc} (%)`, soc) : null,
+        has("months") ? months.el : null, err,
+        this._btns(S.empty ? null : h("button", { onclick: () => second(null) }, T.del), h("button", { onclick: () => d.close() }, t.cancel),
+          h("button", { class: "hl", onclick: () => {
+            const has = (f) => K.fields.includes(f), x = { kind: K.id, on: on.checked, start: start.value.slice(0, 5) };
+            if (has("end")) x.end = end.value.slice(0, 5);
+            if (has("days")) x.days = days.get();
+            if (has("months")) x.months = months.get();
+            if (has("soc")) x.soc = Number(soc.value);
+            if (K.power) x.power = Number(power.value) * (K.signed ? Number(dir.value) : 1);
+            const bad = !x.start || (has("end") && (!x.end || x.end === x.start)) || (has("days") && !x.days) || (has("months") && !x.months)
+              || (K.power && (power.value === "" || !power.checkValidity())) || (has("soc") && (soc.value === "" || !soc.checkValidity()));
+            if (bad) { err.textContent = T.bad; return; }
+            err.textContent = "";
+            second(x);
+          } }, t.cont)));
+    };
+    const say = (x) => {
+      if (!x) return T.empty;
+      const has = (f) => K.fields.includes(f), list = (names, order, m) => order.filter((i) => m >> i & 1).map((i) => names[i]).join(" ");
+      return [x.on ? null : `${T.on}: ${this.lang === "cs" ? "ne" : "no"}`, S.kinds.length > 1 ? K.name : null, has("end") ? `${x.start}–${x.end}` : `${T.start} ${x.start}`,
+        has("days") && x.days !== 127 ? list(T.dayNames, [1, 2, 3, 4, 5, 6, 0], x.days) : null,
+        K.signed ? `${x.power < 0 ? T.charge : T.discharge} ${Math.abs(x.power).toLocaleString(this.lang)} %` : K.power ? `${x.power.toLocaleString(this.lang)} ${K.power[3]}` : null,
+        has("soc") && (!K.signed || x.power < 0) ? `SOC ${x.soc} %` : null,
+        has("months") && x.months !== 4095 ? `${T.months} ${list(T.monthNames, [...Array(12).keys()], x.months)}` : null].filter(Boolean).join(" · ");
+    };
+    const second = (x) => this._confirm(d,
+      h("dl", {}, h("dt", {}, t.inverter), h("dd", {}, name), h("dt", {}, t.now), h("dd", {}, item.text), h("dt", {}, t.next), h("dd", {}, h("b", {}, say(x)))),
+      e.warn, t.write, form, () => this._send(d, item.name, "write", { item: item.id, value: x, seen: item.raw }));
+    form();
+  }
+
+  // --- přenos ze šablony ---------------------------------------------------
+
+  _canTransfer(i) {
+    return !!i.a?.edit && !!i.b?.transfer && !i.a.unsupported && !i.live && i.a.text !== i.b.text && !["country", "mode", "island"].includes(i.a.edit.warn);
+  }
+
+  _transfer() {
+    const t = this.t, d = this._dialog(t.transfer), items = this._items().filter((i) => this.s.sel.has(i.id) && this._canTransfer(i));
+    const warn = [...new Set(items.map((i) => i.a.edit.warn).filter(Boolean))];
+    const go = h("button", { class: "hl", disabled: warn.length > 0, onclick: () => this._send(d, t.transfer, "apply",
+      { backup: this.s.cmp.slice(7), items: Object.fromEntries(items.map((i) => [i.id, i.a.raw])) }) }, `${t.write} (${items.length})`);
+    d.fill(h("dl", {}, h("dt", {}, t.inverter), h("dd", {}, this.s.a.inverter)), h("p", {}, t.transferAsk),
+      h("div", { class: "pre", tabindex: "0" }, items.map((i) => h("div", {}, `${i.name}: ${i.a.text} → `, h("b", {}, i.b.text)))),
+      warn.map((w) => h("p", { class: "warn" }, t.warn[w])),
+      warn.length ? h("label", { class: "chk" }, h("input", { type: "checkbox", onchange: (e) => { go.disabled = !e.target.checked; } }), t.understand) : null,
+      this._btns(h("button", { onclick: () => d.close() }, t.cancel), go));
+  }
+
+  _items() { return this._merged().flatMap((g) => g.parts.flatMap((p) => p.items)); }
+
   _edit(item) {
-    const t = this.t, e = item.edit, inverter = this._inverter, name = this.s.a.inverter, d = this._dialog(item.name);
+    const t = this.t, e = item.edit, name = this.s.a.inverter, d = this._dialog(item.name);
     const known = !e.options || e.options.some(([k]) => k === e.value);
     const input = e.options
       ? h("select", {}, known ? null : h("option", { value: "" }, "–"), e.options.map(([k, n]) => h("option", { value: k }, n)))
       : h("input", { type: "number", inputmode: "decimal", min: e.min, max: e.max, step: e.step });
     input.value = known ? e.value : "";
     const err = h("p", { role: "alert" });
-    const agree = h("input", { type: "checkbox" });
     const read = () => (input.value === "" ? null : Number(input.value));
     const shown = (v) => e.options ? e.options.find(([k]) => k === v)?.[1] : `${v.toLocaleString(this.lang, { maximumFractionDigits: 3 })} ${e.unit}`.trim();
     const first = () => d.fill(
@@ -290,29 +451,11 @@ class GoodweNastaveniPanel extends HTMLElement {
         err.textContent = "";
         second(v);
       } }, t.cont)));
-    const second = (v) => {
-      const go = h("button", { class: "hl", disabled: !!e.warn, onclick: async () => {
-        d.busy = true;
-        d.fill(h("p", {}, t.writing));
-        let msg, bad = false;
-        try {
-          const r = await this._ws("write", { inverter, item: item.id, value: v, seen: item.raw });
-          msg = t.result[r.result]; bad = r.result !== "ok" && r.result !== "same";
-        } catch (x) { msg = this._error(x); bad = true; }
-        d.busy = false;
-        d.close();
-        await this._do(() => this._refresh(bad ? null : `${item.name}: ${msg}`));
-        if (bad) { this.s.err = `${item.name}: ${msg}`; this._render(); }
-        else if (e.warn === "country") this._read();       // předpis přepsal i ostatní ochrany
-      } }, t.write);
-      agree.checked = false;
-      agree.onchange = () => { go.disabled = !agree.checked; };
-      d.fill(
-        h("dl", {}, h("dt", {}, t.inverter), h("dd", {}, name), h("dt", {}, t.now), h("dd", {}, item.text), h("dt", {}, t.next), h("dd", {}, h("b", {}, shown(v)))),
-        item.unsupported ? h("p", { class: "warn" }, t.unsupported) : null,
-        e.warn ? [h("p", { class: "warn" }, t.warn[e.warn]), h("label", { class: "chk" }, agree, t.understand)] : null,
-        this._btns(h("button", { onclick: first }, t.back), go));
-    };
+    const second = (v) => this._confirm(d, [
+      h("dl", {}, h("dt", {}, t.inverter), h("dd", {}, name), h("dt", {}, t.now), h("dd", {}, item.text), h("dt", {}, t.next), h("dd", {}, h("b", {}, shown(v)))),
+      item.unsupported ? h("p", { class: "warn" }, t.unsupported) : null,
+    ], e.warn, t.write, first, () => this._send(d, item.name, "write", { item: item.id, value: v, seen: item.raw },
+      (msg) => { if (e.warn === "country" || e.warn === "mode") this._read(msg); }));      // měnič přepsal i další nastavení
     first();
   }
 
@@ -322,22 +465,12 @@ class GoodweNastaveniPanel extends HTMLElement {
   }
 
   _undo(id, before) {
-    const t = this.t, inverter = this._inverter, d = this._dialog(t.undo);
-    d.fill(h("p", {}, t.undoAsk), before, this._btns(h("button", { onclick: () => d.close() }, t.cancel), h("button", { class: "hl", onclick: async () => {
-      d.busy = true;
-      d.fill(h("p", {}, t.writing));
-      let msg, bad = false;
-      try { const r = await this._ws("undo", { inverter, change: id }); msg = t.result[r.result]; bad = r.result !== "ok" && r.result !== "same"; }
-      catch (x) { msg = this._error(x); bad = true; }
-      d.busy = false;
-      d.close();
-      await this._do(() => this._refresh(bad ? null : msg));
-      if (bad) { this.s.err = msg; this._render(); }
-    } }, t.undo)));
+    const d = this._dialog(this.t.undo);
+    this._confirm(d, [h("p", {}, this.t.undoAsk), before], null, this.t.undo, null, () => this._send(d, null, "undo", { change: id }));
   }
 
   _histView() {
-    const t = this.t, list = (z) => z.changes.map((c) => h("div", {}, `${c.name}: ${c.old} → ${c.new}`));
+    const t = this.t, list = (z) => z.command ? [h("div", {}, z.command)] : z.changes.map((c) => h("div", {}, `${c.name}: ${c.old} → ${c.new}`));
     return h("section", {}, h("h2", {}, t.history), this.s.hist.length ? this.s.hist.map((z) => h("div", { class: "hist" },
       h("div", {}, h("small", {}, [this._time(z.time), z.user, t.kind[z.kind], t.result[z.result]].join(" · ")), list(z)),
       this._open_ && z.changes.length ? h("button", { onclick: () => this._undo(z.id, h("div", {}, list(z))) }, t.undo) : null))
@@ -427,14 +560,13 @@ class GoodweNastaveniPanel extends HTMLElement {
 
   get _inverter() { return this.s.src?.startsWith("inverter:") ? this.s.src.slice(9) : null; }
 
-  _read() {
+  _read(done) {
     const id = this._inverter;
     this.s.busy = true;
     this._render();
     this._do(async () => {
       try { await this._ws("read", { inverter: id }); } finally { this.s.busy = false; }
-      await this._list();
-      await this._load();
+      await this._refresh(done);
     });
   }
 
@@ -593,18 +725,31 @@ class GoodweNastaveniPanel extends HTMLElement {
     const nav = searching ? null : h("nav", {}, groups.map((g) => h("button", {
       "aria-pressed": String(g.key === (s.group || groups[0].key)), onclick: () => { s.group = g.key; this._body(); },
     }, h("ha-icon", { icon: g.icon }), g.name)));
+    // přenos jde jen do odemčeného měniče a jen z uložené zálohy nebo šablony
+    const could = cmp && !!this._inverter && s.cmp.startsWith("backup:"), sel = could && this._open_;
+    const bar = h("div", { class: "lock" });
+    const tools = () => {
+      const seen = shown.flatMap((g) => g.parts.flatMap((p) => p.items)).filter((i) => this._canTransfer(i) && !["ems", "load"].includes(i.a.edit.warn));
+      bar.replaceChildren(...(sel ? [h("span", {}, `${t.transferHint} ${s.sel.size ? `(${t.picked} ${s.sel.size})` : ""}`),
+        s.sel.size ? h("button", { onclick: () => { s.sel.clear(); this._body(); } }, t.pickNone)
+          : h("button", { disabled: !seen.length, onclick: () => { seen.forEach((i) => s.sel.add(i.id)); this._body(); } }, t.pickAll),
+        h("button", { class: "hl", disabled: !s.sel.size, onclick: () => this._transfer() }, t.transfer)] : [h("span", {}, t.transferLocked)]));
+    };
     const val = (x, edit) => h("div", { class: x ? "v" : "v no" }, x ? x.text : t.missing,
-      edit && x?.edit && this._open_ ? h("button", { "aria-label": `${t.change}: ${x.name}`, onclick: () => this._edit(x) }, t.change) : null);
+      edit && x?.edit && this._open_ ? h("button", { "aria-label": `${t.change}: ${x.name}`, onclick: () => this._change(x) }, x.edit.command ? t.clockSet : t.change) : null);
     const row = (i) => h("div", { class: `row${cmp ? " cmp" : ""}${cmp && differs(i) ? " diff" : ""}` },
-      h("div", { class: "n" }, i.name, h("small", {}, [`${t.register} ${i.adr}`, i.range && `${t.range} ${i.range}`, !i.manual && t.noManual, i.a?.unsupported && t.unsupportedTag, i.note].filter(Boolean).join(" · "))),
+      h("div", { class: "n" }, sel && this._canTransfer(i) ? h("label", {}, h("input", { type: "checkbox", checked: s.sel.has(i.id),
+        onchange: (e) => { if (e.target.checked) s.sel.add(i.id); else s.sel.delete(i.id); tools(); } }), i.name) : i.name, h("small", {}, [`${t.register} ${i.adr}`, i.range && `${t.range} ${i.range}`, !i.manual && t.noManual, sel && differs(i) && !this._canTransfer(i) && t.transferNo, i.a?.unsupported && t.unsupportedTag, i.note].filter(Boolean).join(" · "))),
       val(i.a, true), cmp ? val(i.b) : null);
     const head = () => cmp ? h("div", { class: "row cmp head" }, h("div"), h("div", { class: "v" }, s.a.name), h("div", { class: "v" }, s.b.name)) : null;
     const all = groups.flatMap((g) => g.parts.flatMap((p) => p.items));
     const sum = cmp ? h("p", { class: "info" }, all.some(differs) ? `${all.filter(differs).length} ${t.diffCount}` : t.same) : null;
+    if (could) tools();
+    const cmds = !searching && this._inverter && !cmp && shown[0]?.key === "provoz" ? this._cmdView() : null;
     const bat = !searching && this._inverter && shown[0]?.key === "baterie" ? this._batView() : null;
-    this._list_.replaceChildren(...[sum, nav, bat,
+    this._list_.replaceChildren(...[sum, could ? bar : null, nav, bat,
       ...shown.flatMap((g) => g.parts.map((p) => h("section", {},
-        h("h2", {}, searching ? `${g.name} – ${p.name}` : p.name, p.unused ? h("small", {}, t.unusedTag) : null), head(), p.items.map(row)))),
+        h("h2", {}, searching ? `${g.name} – ${p.name}` : p.name, p.unused ? h("small", {}, t.unusedTag) : null), head(), p.items.map(row)))), cmds,
       groups.length || cmp ? null : h("p", { class: "info" }, t.nothing)].filter(Boolean));
   }
 }

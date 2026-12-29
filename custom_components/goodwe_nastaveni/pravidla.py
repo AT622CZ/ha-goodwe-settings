@@ -13,17 +13,19 @@ except ImportError:   # samostatné spuštění mimo HA
 NEZAPISOVAT: frozenset[int] = frozenset({
     45132, 47017, 47040,   # změna by mohla přerušit spojení s měničem
     46900,                 # povolení baterie aktivačním kódem
-    47000,                 # režim se skládá z více registrů, mění ho integrace GoodWe
     50091,                 # zjistil si měnič sám
 })
 # Pojistka na nejnižší úrovni: sem se nezapíše ani omylem. 45320 maže alarmy.
 ZAKAZANE: frozenset[int] = frozenset({45320})
 
+# Ze šablony se nepřenášejí: předpis přepíše všechny ochrany, režim je víc zápisů a ostrov odpojí síť.
+NEPRENASET: frozenset[int] = frozenset({45244, 47000, 47038})
+
 _SKUPINA_VAROVANI = {"sit": "grid", "pripojeni": "grid", "krivky": "grid", "frt": "grid", "baterie": "battery"}
 _VAROVANI: dict[int, str] = {
     p.adr: v for s in SKUPINY if (v := _SKUPINA_VAROVANI.get(s.klic)) for c in s.casti for p in c.polozky
 } | {
-    45244: "country",
+    45244: "country", 47000: "mode", 47038: "island",
     45252: "backup", 45253: "backup", 45255: "backup", 45257: "backup", 45288: "backup",
     47511: "ems", 47512: "ems", 42000: "ems", 42001: "ems", 47505: "ems",
     47595: "load", 47596: "load", 47604: "load", 47746: "load",
@@ -35,6 +37,11 @@ _PODPORA: dict[int, tuple[int, int]] = {45251: (28550, 6), 47744: (28500, 12)}
 
 def varovani(adr: int) -> str | None:
     return _VAROVANI.get(adr)
+
+
+def nova_platforma(regs: Mapping[int, int]) -> bool:
+    """Novější platforma má místo jednoho režimu samostatné přepínače (47605, 47612…)."""
+    return 47612 in regs
 
 
 def neumi(adr: int, regs: Mapping[int, int]) -> bool:

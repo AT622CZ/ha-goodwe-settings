@@ -16,18 +16,20 @@ from goodwe.exceptions import RequestRejectedException
 
 from homeassistant.util import dt as dt_util
 
+from . import akce as A
 from . import baterie as B
 from .const import (
     BMS_PAUZA, BMS_POKUSY, MAX_HISTORIE, ODEMCENO_S, OVERENI_PAUZA, OVERENI_POKUSY,
 )
-from .dekoder import zakoduj
+from .dekoder import prenes, zakoduj
 from .katalog import vsechny
-from .pravidla import ZAKAZANE
+from .pravidla import ZAKAZANE, neumi, nova_platforma
 from .spravce import Chyba, Spravce
 
 _LOGGER = logging.getLogger(__name__)
 _POLOZKY = {p.klic: p for p in vsechny()}
-Zapis = tuple[int, list[int]]
+Zapis = tuple[int, list[int]]      # nebo ještě False = příkaz, který se zpátky nečte
+HODINY_ODCHYLKA = 10               # s, o kolik se smí lišit hodiny po nastavení
 
 
 class Zapisovac:
@@ -55,10 +57,13 @@ class Zapisovac:
 
     # --- jedno nastavení ----------------------------------------------------
 
-    async def async_nastav(self, entry_id: str, klic: str, hodnota: float, videno: list[int], kdo: str) -> dict:
+    def _regs(self, entry_id: str) -> dict[int, int]:
+        return {int(a): h for a, h in self.s.registry(entry_id).items()}
+
+    async def async_nastav(self, entry_id: str, klic: str, hodnota, videno: list[int], kdo: str) -> dict:
         self._over_zamek(entry_id)
         p = _POLOZKY.get(klic)
-        nove = zakoduj(p, hodnota) if p else None
+        nove = zakoduj(p, hodnota, nova_platforma(self._regs(entry_id))) if p else None
         if nove is None:
             raise Chyba("bad_value")
         async with self.s.zamek(entry_id):
@@ -69,8 +74,120 @@ class Zapisovac:
                 raise Chyba("changed")
             if stare == nove:
                 return {"result": "same"}
+            if p.adr == A.REZIM:
+                return await self._rezim(entry_id, inv, nove[0], kdo)
             z = await self._zaloz(entry_id, "setting", kdo, [(p.adr, stare)])
             return await self._proved(entry_id, inv, z, [(p.adr, nove)])
+
+    async def _rezim(self, entry_id: str, inv, rezim: int, kdo: str) -> dict:
+        """Režim starší platformy je víc zápisů a měnič při něm maže nabíjecí časy."""
+        znam = self.s.registry(entry_id)
+        stare = [(a, await self._cti(entry_id, inv, a, n)) for a, n in A.REZIM_ZALOHA if str(a) in znam]
+        z = await self._zaloz(entry_id, "mode", kdo, stare)
+        vysledek = await self._proved(entry_id, inv, z, A.zapisy_rezimu(rezim))
+        await self._skutecnost(entry_id, inv, z)
+        return vysledek
+
+    async def _skutecnost(self, entry_id: str, inv, z: dict) -> None:
+        """Do historie dá, co v měniči opravdu je, i když to změnil sám. Vrací se pak jen to."""
+        for x in z["changes"]:
+            try:
+                ted = await self._cti(entry_id, inv, x["adr"], len(x["old"]))
+            except Chyba:
+                continue
+            x["new"] = ted if ted != x["old"] else None
+        await self.s.async_uloz_data()
+
+    # --- příkazy ------------------------------------------------------------
+
+    async def async_prikaz(self, entry_id: str, klic: str, kdo: str) -> dict:
+        self._over_zamek(entry_id)
+        if klic != A.HODINY and klic not in A.PRIKAZY:
+            raise Chyba("bad_value")
+        async with self.s.zamek(entry_id):
+            self._over_zamek(entry_id)
+            inv = self.s.menic(entry_id)
+            z = await self._zaloz(entry_id, "command", kdo, [])
+            z["command"] = klic
+            await self.s.async_uloz_data()
+            if klic == A.HODINY:
+                z["result"] = await self._hodiny(entry_id, inv)
+            else:
+                p = A.PRIKAZY[klic]
+                z["result"] = await self._posli(inv, p.adr, [p.hodnota])
+                _LOGGER.info("Příkaz do měniče: %s (registr %d): %s", klic, p.adr, z["result"])
+            await self.s.async_uloz_data()
+            return {"result": "done" if z["result"] == "ok" and klic != A.HODINY else z["result"], "id": z["id"]}
+
+    async def _hodiny(self, entry_id: str, inv) -> str:
+        await self._cti(entry_id, inv, A.HODINY_ADR, 3)       # měnič, který hodiny nemá, tu skončí
+        odpoved = await self._posli(inv, A.HODINY_ADR, A.hodiny(dt_util.now()))
+        await asyncio.sleep(OVERENI_PAUZA)
+        try:
+            v = A.na_vteriny(await self._cti(entry_id, inv, A.HODINY_ADR, 3))
+        except Chyba:
+            return "unknown"
+        if v is not None and abs(v - A.na_vteriny(A.hodiny(dt_util.now()))) <= HODINY_ODCHYLKA:
+            return "ok"
+        return "rejected" if odpoved == "rejected" else "not_accepted"
+
+    # --- šablona ------------------------------------------------------------
+
+    async def async_prenes(self, entry_id: str, zaloha: str, vybrane: dict[str, list[int]], kdo: str) -> dict:
+        """Zapíše do měniče vybraná nastavení ze zálohy nebo šablony.
+
+        `vybrane` = položka -> hodnota, kterou člověk u měniče viděl. Než se začne psát, musí
+        všechno sedět; co měnič odmítne, se přeskočí a vypíše.
+        """
+        self._over_zamek(entry_id)
+        regs, vzor = self._regs(entry_id), self.s.zaznam(None, zaloha)["registry"]
+        novy = nova_platforma(regs)
+        plan = []
+        for klic, p in _POLOZKY.items():            # v pořadí katalogu
+            if klic not in vybrane:
+                continue
+            s = [vzor.get(str(p.adr + i)) for i in range(p.pocet)]
+            nove = None if None in s or neumi(p.adr, regs) else prenes(p, s, novy)
+            if nove is None:
+                raise Chyba("bad_value")
+            plan.append((p, nove))
+        if not plan or len(plan) != len(vybrane):
+            raise Chyba("bad_value")
+        async with self.s.zamek(entry_id):
+            self._over_zamek(entry_id)
+            inv = self.s.menic(entry_id)
+            stare = []
+            for p, _ in plan:
+                ted = await self._cti(entry_id, inv, p.adr, p.pocet)
+                if ted != vybrane[p.klic]:
+                    raise Chyba("changed")
+                stare.append((p.adr, ted))
+            zapisy = [(p.adr, n) for (p, n), (_, s) in zip(plan, stare, strict=True) if n != s]
+            if not zapisy:
+                return {"result": "same", "failed": []}
+            z = await self._zaloz(entry_id, "template", kdo, stare)
+            # Meze na sobě závisí (horní nesmí pod dolní), proto se odmítnuté zkusí ještě jednou nakonec.
+            zbyva = await self._proved_vse(entry_id, inv, z, zapisy)
+            if zbyva and z["result"] != "unknown":
+                await self._proved_vse(entry_id, inv, z, zbyva)
+            ztraceno = z["result"] == "unknown"
+            await self._skutecnost(entry_id, inv, z)
+            regs = self._regs(entry_id)
+            nesedi = [adr for adr, n in zapisy if [regs.get(adr + i) for i in range(len(n))] != n]
+            z["result"] = "unknown" if ztraceno else "partial" if nesedi else "ok"
+            await self.s.async_uloz_data()
+            return {"result": z["result"], "id": z["id"], "failed": nesedi}
+
+    async def _proved_vse(self, entry_id: str, inv, z: dict, zapisy: list[Zapis]) -> list[Zapis]:
+        """Zapíše všechno, co jde; vrátí odmítnuté. Skončí, jen když měnič přestane odpovídat."""
+        zbyva = []
+        for zapis in zapisy:
+            if (await self._proved(entry_id, inv, z, [zapis]))["result"] == "ok":
+                continue
+            zbyva.append(zapis)
+            if z["result"] == "unknown":
+                break
+        return zbyva
 
     async def async_vrat(self, entry_id: str, idzaznamu: str, kdo: str) -> dict:
         """Vrátí hodnoty, které platily před vybranou změnou."""
@@ -89,7 +206,15 @@ class Zapisovac:
             if not zmeny:
                 return {"result": "same"}
             zn = await self._zaloz(entry_id, "undo", kdo, [t for t in ted if t[0] in dict(zmeny)])
-            return await self._proved(entry_id, inv, zn, zmeny)
+            if len(zmeny) == 1 or puvodni["kind"] == "battery":
+                return await self._proved(entry_id, inv, zn, zmeny)
+            zbyva = await self._proved_vse(entry_id, inv, zn, zmeny)
+            if zbyva and zn["result"] != "unknown":
+                zbyva = await self._proved_vse(entry_id, inv, zn, zbyva)
+            ztraceno = zn["result"] == "unknown"
+            zn["result"] = "unknown" if ztraceno else "partial" if zbyva else "ok"
+            await self.s.async_uloz_data()
+            return {"result": zn["result"], "id": zn["id"]}
 
     # --- výběr baterie ------------------------------------------------------
 
@@ -196,31 +321,39 @@ class Zapisovac:
     async def _proved(self, entry_id: str, inv, z: dict, zapisy: list[Zapis]) -> dict:
         """Zapíše hodnoty po řadě a každou ověří; při první potíži skončí."""
         podle_adr = {x["adr"]: x for x in z["changes"]}
-        for adr, nove in zapisy:
+        for adr, nove, *prikaz in zapisy:
             z["result"] = "sent"
-            podle_adr[adr]["new"] = nove
+            if not prikaz:
+                podle_adr[adr]["new"] = nove
             await self.s.async_uloz_data()         # do historie dřív než do měniče
-            z["result"] = vysledek = await self._zapis(entry_id, inv, adr, nove)
-            _LOGGER.info("Zápis do měniče: registr %d, %s -> %s: %s", adr, podle_adr[adr]["old"], nove, vysledek)
+            z["result"] = vysledek = await (
+                self._posli(inv, adr, nove) if prikaz else self._zapis(entry_id, inv, adr, nove))
+            _LOGGER.info("Zápis do měniče: registr %d, %s: %s", adr,
+                         nove if prikaz else f"{podle_adr[adr]['old']} -> {nove}", vysledek)
             if vysledek != "ok":
                 break
         await self.s.async_uloz_data()
         return {"result": z["result"], "id": z["id"]}
 
-    async def _zapis(self, entry_id: str, inv, adr: int, nove: list[int]) -> str:
+    async def _posli(self, inv, adr: int, nove: list[int]) -> str:
+        """Odešle zápis; ok = měnič ho potvrdil."""
         if any(a in ZAKAZANE for a in range(adr, adr + len(nove))):
             raise Chyba("not_writable")
         if len(nove) == 1:
             prikaz = inv._write_command(adr, nove[0])  # noqa: SLF001
         else:
             prikaz = inv._write_multi_command(adr, b"".join(x.to_bytes(2, "big") for x in nove))  # noqa: SLF001
-        odmitnuto = False
         try:
             await inv._read_from_socket(prikaz)  # noqa: SLF001
         except RequestRejectedException:
-            odmitnuto = True
+            return "rejected"
         except InverterError:
-            pass                                   # potvrzení se mohlo ztratit, rozhodne přečtení
+            return "unknown"
+        return "ok"
+
+    async def _zapis(self, entry_id: str, inv, adr: int, nove: list[int]) -> str:
+        """Odešle zápis a přečte ho zpátky. Potvrzení se může ztratit, rozhoduje přečtení."""
+        odmitnuto = await self._posli(inv, adr, nove) == "rejected"
         precteno = None
         for _ in range(OVERENI_POKUSY):
             await asyncio.sleep(OVERENI_PAUZA)

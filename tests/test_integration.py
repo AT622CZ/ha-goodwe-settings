@@ -204,6 +204,7 @@ async def test_jen_spravce(hass, hass_ws_client, hass_read_only_access_token):
                     ("import", {"name": "", "data": {}}), ("unlock", {"inverter": "x", "unlock": True}),
                     ("write", {"inverter": "x", "item": "47510", "value": 1, "seen": [0]}),
                     ("undo", {"inverter": "x", "change": "x"}), ("history", {"inverter": "x"}),
+                    ("command", {"inverter": "x", "command": "stop"}), ("apply", {"inverter": "x", "backup": "x", "items": {}}),
                     ("battery_list", {"inverter": "x"}),
                     ("battery_select", {"inverter": "x", "input": 1, "maker": None, "series": None}),
                     ("battery_confirm", {"inverter": "x", "change": "x", "variant": 0})):
@@ -223,13 +224,18 @@ def test_zakazane_registry():
     for i in B.VSTUPY:
         for a, h in B.zapisy_typu(i, 1, 1) + B.zapisy_mezi(i, varianta):
             adresy |= set(range(a, a + len(h)))
+    from custom_components.goodwe_nastaveni import akce as A
+    adresy |= {p.adr for p in A.PRIKAZY.values()} | {A.HODINY_ADR + i for i in range(3)}
+    for r in range(6):
+        adresy |= {z[0] + i for z in A.zapisy_rezimu(r) for i in range(len(z[1]))}
+    assert not adresy & {45216, 45217, 45220 + 2, 45286}         # tovární nastavení, mazání dat
     assert 45320 in ZAKAZANE and not adresy & ZAKAZANE
-    assert not adresy & {47000, 45132, 47017, 47040, 46900, 28550, 28009, 50091}
+    assert not adresy & {45132, 47017, 47040, 46900, 28550, 28009, 50091}
     assert {47509, 47510, 45251, 45356, 45400} <= adresy
 
 
 @pytest.mark.parametrize("adr,hodnota,ocek", [
-    (47510, -1, [0xFFFF]), (47510, 30001, None), (42004, 70000, None), (42004, -2, [0xFFFF, 0xFFFE]), (42004, 50000, [0, 50000]),
+    (47510, -1, [0xFFFF]), (45482, 1, [100]), (45482, -0.95, [5]), (45482, 0.5, None), (45443, 3, [3]), (45443, 2, None), (47510, 30001, None), (42004, 70000, None), (42004, -2, [0xFFFF, 0xFFFE]), (42004, 50000, [0, 50000]),
     (45400, 253.0, [2530]), (45400, 253.05, None), (45400, 59.9, None), (45401, 160, [8]), (45401, 170, None),
     (45256, 0.02, [1]), (45251, 1, [1]), (45251, 1.0, [1]), (45251, 2, None), (45251, True, None), (47500, 0, [0]),
     (47514, 1, None), (45356, float("nan"), None), (45356, float("inf"), None), (47000, 0, None),
@@ -397,3 +403,111 @@ def test_seznam_baterii():
                 assert len(procenta) == 4 and all(0 <= x <= 100 for x in procenta)
                 for _, h in B.zapisy_mezi(1, v):
                     assert all(type(x) is int and 0 <= x <= 0xFFFF for x in h)
+
+
+async def test_rozvrh_a_prikazy(hass, hass_ws_client):
+    inv = Inv("95000ETT00000001", {47549: 0x5500})
+    _, (i,) = await spust(hass, inv)
+    k = await hass_ws_client(hass)
+    assert await ws(k, "command", inverter=i, command="stop") == "locked"
+    await ws(k, "unlock", inverter=i, unlock=True)
+    d = await ws(k, "data", inverter=i)
+    polozky = {x["id"]: x for g in d["groups"] for c in g["parts"] for x in c["items"]}
+    assert polozky["47547"]["edit"]["schedule"]["empty"] and polozky["45200"]["edit"] == {"command": "clock"}
+    assert polozky["47000"]["edit"] is None                      # nová platforma má samostatné přepínače
+    h = {"kind": 6, "on": True, "start": "01:00", "end": "05:00", "days": 127, "power": -80, "soc": 100, "months": 4095}
+    prazdny = [0, 0, 0x5500, 0, 0, 0]
+    plny = [0x0100, 0x0500, 0xF97F, 0xFCE0, 100, 0xFFF]
+    zapis = {"inverter": i, "item": "47547"}
+    assert await ws(k, "write", **zapis, value=h | {"kind": 0}, seen=prazdny) == "bad_value"
+    assert (await ws(k, "write", **zapis, value=h, seen=prazdny))["result"] == "ok"
+    assert inv.zapisy == [(47547, plny)]
+    assert (await ws(k, "write", **zapis, value=None, seen=plny))["result"] == "ok" and inv.zapisy[-1] == (47547, prazdny)
+
+    inv.zapisy = []
+    assert await ws(k, "command", inverter=i, command="factory") == "bad_value"
+    assert (await ws(k, "command", inverter=i, command="stop"))["result"] == "done"
+    assert inv.zapisy == [(45219, [1])]
+    inv.zapis_chyba = RequestRejectedException("ILLEGAL DATA ADDRESS")
+    assert (await ws(k, "command", inverter=i, command="start"))["result"] == "rejected"
+    assert (await ws(k, "command", inverter=i, command="clock"))["result"] == "rejected"
+    inv.zapis_chyba = None
+    assert (await ws(k, "command", inverter=i, command="clock"))["result"] == "ok"
+    h = await ws(k, "history", inverter=i, language="cs")
+    assert [(z["kind"], z["command"]) for z in h[:4]] == [
+        ("command", "Nastavení hodin měniče"), ("command", "Nastavení hodin měniče"), ("command", "Spustit měnič"), ("command", "Zastavit měnič")]
+    assert await ws(k, "undo", inverter=i, change=h[0]["id"]) == {"result": "same"}
+
+
+async def test_rezim_starsi_platformy(hass, hass_ws_client):
+    casy = {47515: 0x0100, 47516: 0x0500, 47517: 0xFFCE, 47518: 0xFF7F}
+    inv = Inv("9010KETU00000001", {47000: 3, 47511: 4, 47512: 3000, 45252: 0, **casy})
+    _, (i,) = await spust(hass, inv)
+    k = await hass_ws_client(hass)
+    await ws(k, "unlock", inverter=i, unlock=True)
+    pred = dict(inv.regs)
+
+    def smaz(adr):                                 # 47533 smaže nabíjecí časy a sám se vrátí na nulu
+        if adr == 47533:
+            inv.regs.update({47515: 0x3000, 47516: 0x3000, 47517: 100, 47518: 0, 47533: 0})
+    inv.po_zapisu = smaz
+
+    async def rezim(n):
+        return await ws(k, "write", inverter=i, item="47000", value=n, seen=[inv.regs[47000]])
+
+    assert await rezim(5) == "bad_value"
+    assert (await rezim(0))["result"] == "ok"
+    assert inv.zapisy == [(47000, [0]), (47511, [1, 0]), (47533, [1])]
+    h = await ws(k, "history", inverter=i, language="cs")
+    assert h[0]["kind"] == "mode" and [c["adr"] for c in h[0]["changes"]] == [47000, 47511, 47512, 47515]
+    assert (await ws(k, "undo", inverter=i, change=h[0]["id"]))["result"] == "ok"
+    assert {a: inv.regs[a] for a in pred} == pred
+    inv.zapisy = []
+    assert (await rezim(1))["result"] == "ok"
+    assert inv.zapisy == [(47000, [1]), (47511, [7, 0]), (45252, [1]), (45248, [4]), (47533, [1])]
+    inv.zapisy = []
+    assert (await rezim(3))["result"] == "ok" and inv.zapisy == [(47000, [3]), (47511, [1, 0])]
+
+
+async def test_prenos_sablony(hass, hass_ws_client):
+    vzor = {47510: 5000, 45400: 2650, 45402: 1950, 45251: 1, 45244: 32, 47511: 1}
+    a, b = Inv("95000ETT00000001", dict(vzor)), Inv("95000ETT00000002", {47510: 6500, 28550: 0})
+    _, (i, j) = await spust(hass, a, b)
+    k = await hass_ws_client(hass)
+    await ws(k, "read", inverter=i)
+    z = (await ws(k, "backup", inverter=i, name="Vzor"))["id"]
+    kam = {"inverter": j, "backup": z}
+    assert await ws(k, "apply", **kam, items={"47510": [6500]}) == "locked"
+    await ws(k, "unlock", inverter=j, unlock=True)
+    for spatne in ({}, {"45244": [0]}, {"45251": [0]}, {"1": [0]}, {"47510": [6500], "x": [1]}):
+        assert await ws(k, "apply", **kam, items=spatne) == "bad_value", spatne
+    assert await ws(k, "apply", **kam, items={"47510": [6500], "45400": [1]}) == "changed" and not b.zapisy
+    assert await ws(k, "apply", inverter=j, backup="x", items={"47510": [6500]}) == "not_found"
+
+    vyber = {"47510": [6500], "45400": [0], "45402": [0], "47509": [0]}
+    odmitnout = [45402]
+
+    async def jednou(cmd, puvodni=b._read_from_socket):       # jedna mez projde až napodruhé
+        if cmd[0] == "zapis" and cmd[1] in odmitnout:
+            odmitnout.remove(cmd[1])
+            raise RequestRejectedException("ILLEGAL DATA VALUE")
+        return await puvodni(cmd)
+    b._read_from_socket = jednou
+    r = await ws(k, "apply", **kam, items=vyber)
+    assert r["result"] == "ok" and r["failed"] == []
+    assert b.zapisy == [(47510, [5000]), (45400, [2650]), (45402, [1950])]       # stejné se nezapisuje
+    assert await ws(k, "apply", **kam, items={"47510": [5000]}) == {"result": "same", "failed": []}
+    h = await ws(k, "history", inverter=j)
+    assert h[0]["kind"] == "template" and len(h[0]["changes"]) == 3
+    assert (await ws(k, "undo", inverter=j, change=h[0]["id"]))["result"] == "ok"
+    assert b.regs[47510] == 6500 and b.regs[45400] == b.regs[45402] == 0
+
+    b.drzi = {45402}                               # jedna hodnota neprojde, ostatní ano
+    r = await ws(k, "apply", **kam, items=vyber)
+    assert r["result"] == "partial" and r["failed"] == [45402] and b.regs[47510] == 5000
+    h = await ws(k, "history", inverter=j)
+    assert h[0]["result"] == "partial" and [c["adr"] for c in h[0]["changes"]] == [47510, 45400]
+    b.drzi = set()
+    b.po_zapisu = lambda _: setattr(b, "mrtvy", True)
+    b.regs[47510] = 6500
+    assert (await ws(k, "apply", **kam, items=vyber | {"45400": [2650]}))["result"] == "unknown"

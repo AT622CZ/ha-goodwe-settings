@@ -6,11 +6,13 @@ import math
 from collections.abc import Mapping
 
 try:
+    from . import rozvrhy as R
     from .katalog import MIMO_MANUAL, SKUPINY, VELIKOST, Polozka, Podskupina
-    from .pravidla import NEZAPISOVAT, neumi, varovani
+    from .pravidla import NEPRENASET, NEZAPISOVAT, neumi, nova_platforma, varovani
 except ImportError:   # samostatné spuštění mimo HA
+    import rozvrhy as R
     from katalog import MIMO_MANUAL, SKUPINY, VELIKOST, Polozka, Podskupina
-    from pravidla import NEZAPISOVAT, neumi, varovani
+    from pravidla import NEPRENASET, NEZAPISOVAT, neumi, nova_platforma, varovani
 
 DNY = (("Ne", "Po", "Út", "St", "Čt", "Pá", "So"), ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"))
 MESICE = (
@@ -96,12 +98,17 @@ def rozvrh(s: list[int], j: int) -> str:
     elif druh in (1, 2):
         v = ""
     else:
-        v = f"{_cislo_text(vykon / 10, 1, j)} %" if druh == 6 else f"{vykon} %"
+        v = f"{_cislo_text(vykon / 10, 1, j)} %" if druh in (5, 6) else f"{vykon} %"
+    if druh == 5:            # uložený je jen začátek, a to na místě konce
+        cas = ("od ", "from ")[j] + _cas(do)
+    else:
+        cas = f"{_cas(od)}–{_cas(do)}"
     casti = [
-        (("vypnuto", "off"), ("zapnuto", "on"))[zapnuto][j], DRUHY[druh][j], f"{_cas(od)}–{_cas(do)}",
+        (("vypnuto", "off"), ("zapnuto", "on"))[zapnuto][j], DRUHY[druh][j], cas,
         _dny(dny, j), v,
     ]
-    if soc is not None and druh in (0, 4, 5, 6):
+    # při vybíjení podle času se cílové nabití nepoužívá
+    if soc is not None and druh in (0, 3, 4, 6) and not (druh in (0, 6) and vykon > 0):
         casti.append(f"SOC {soc} %")
     if mesice and mesice & 0xFFF != 0xFFF:
         casti.append(" ".join(MESICE[j][i] for i in range(12) if mesice >> i & 1))
@@ -165,32 +172,63 @@ def rozsah(p: Polozka, j: int) -> str | None:
 _PODLE_ADR = [p for s in SKUPINY for c in s.casti for p in c.polozky if p.bit is None]
 
 
-def uprava(p: Polozka, s: list[int], j: int) -> dict | None:
+_CISELNE = ("U16", "S16", "U32", "S32", "PF")
+# Křivka P(f) je sada bitů, ale smysl dávají jen tyhle kombinace.
+_BITY_VOLBY = (0, 1, 3)
+
+
+def _volby(p: Polozka, novy: bool) -> dict[int, tuple[str, str]] | None:
+    if p.typ == "BITY":
+        return {n: (text(p, [n], 0), text(p, [n], 1)) for n in _BITY_VOLBY}
+    if p.adr == 47000:
+        return {k: v for k, v in p.volby.items() if k != 5}
+    return p.volby
+
+
+def uprava(p: Polozka, s: list[int], j: int, novy: bool = True) -> dict | None:
     """Čím se dá položka v panelu změnit; None = jen ke čtení."""
-    if not zapisovatelna(p):
+    if p.typ == "HODINY":
+        return {"command": "clock"}
+    if not zapisovatelna(p, novy):
         return None
+    if p.typ in ROZVRHY:
+        return {"schedule": R.uprava(p.typ, p.adr, novy, s, j), "warn": varovani(p.adr)}
     n = cislo(p, s)
-    if p.volby is not None:
-        return {"options": [[k, v[j]] for k, v in p.volby.items()], "value": n, "warn": varovani(p.adr)}
+    if (volby := _volby(p, novy)) is not None:
+        return {"options": [[k, v[j]] for k, v in volby.items()], "value": n, "warn": varovani(p.adr)}
+    if p.typ == "PF":
+        return {"value": (n if n > 20 else n - 100) / 100, "min": -0.99, "max": 1, "step": 0.01, "unit": "",
+                "warn": varovani(p.adr)}
     return {"value": round(n * p.krok, _des(p.krok)), "min": p.roz[0], "max": p.roz[1], "step": p.krok,
             "unit": p.jed, "warn": varovani(p.adr)}
 
 
-def zapisovatelna(p: Polozka) -> bool:
-    return (p.typ in ("U16", "S16", "U32", "S32") and p.adr >= 40000 and p.adr not in NEZAPISOVAT
-            and (p.volby is not None or p.roz is not None))
+ROZVRHY = ("ROZVRH1", "ROZVRH2", "ZAKAZ")
 
 
-def zakoduj(p: Polozka, hodnota: float) -> list[int] | None:
+def zapisovatelna(p: Polozka, novy: bool = True) -> bool:
+    if p.adr < 40000 or p.adr in NEZAPISOVAT or p.adr == (47000 if novy else 47038):
+        return False
+    return p.typ in (*ROZVRHY, "PF", "BITY") or (p.typ in _CISELNE and (p.volby is not None or p.roz is not None))
+
+
+def zakoduj(p: Polozka, hodnota, novy: bool = True) -> list[int] | None:
     """Hodnota z panelu na registry; None, když není povolená."""
-    if not zapisovatelna(p) or isinstance(hodnota, bool) or not isinstance(hodnota, (int, float)):
+    if not zapisovatelna(p, novy):
         return None
-    if not math.isfinite(hodnota):
+    if p.typ in ROZVRHY:
+        return R.sloz(p.typ, p.adr, novy, hodnota)
+    if isinstance(hodnota, bool) or not isinstance(hodnota, (int, float)) or not math.isfinite(hodnota):
         return None
-    if p.volby is not None:
-        if hodnota not in p.volby:
+    if (volby := _volby(p, novy)) is not None:
+        if hodnota not in volby:
             return None
         n = int(hodnota)
+    elif p.typ == "PF":
+        n = round(hodnota * 100)
+        if abs(n - hodnota * 100) > 1e-6 or not (80 <= n <= 100 or -99 <= n <= -80):
+            return None
+        n = n if n > 0 else n + 100
     else:
         n = round(hodnota / p.krok)
         if abs(n * p.krok - hodnota) > 1e-6 or not p.roz[0] <= hodnota <= p.roz[1]:
@@ -203,7 +241,28 @@ def zakoduj(p: Polozka, hodnota: float) -> list[int] | None:
     return [n >> 16 * i & 0xFFFF for i in reversed(range(p.pocet))]
 
 
-def _cast(c: Podskupina, regs: Mapping[int, int], j: int, popisy: Mapping[int, str]) -> dict | None:
+def prenes(p: Polozka, s: list[int], novy: bool = True) -> list[int] | None:
+    """Hodnota ze šablony na registry cílového měniče; None = přenést se nedá.
+
+    Prochází stejnou kontrolou jako hodnota zadaná v panelu.
+    """
+    if p.adr in NEPRENASET or not zapisovatelna(p, novy):
+        return None
+    if p.typ in ROZVRHY:
+        h = R.rozeber(p.typ, s)
+        if h is None and rozvrh_prazdny(p, s):
+            return R.nenastaveny(p.typ, novy)
+        return None if h is None else R.sloz(p.typ, p.adr, novy, R.pro_platformu(h, novy))
+    u = uprava(p, s, 0, novy)
+    nove = zakoduj(p, u["value"], novy)
+    return nove if nove == list(s) else None
+
+
+def rozvrh_prazdny(p: Polozka, s: list[int]) -> bool:
+    return text(p, s, 1) == "not set"
+
+
+def _cast(c: Podskupina, regs: Mapping[int, int], j: int, popisy: Mapping[int, str], novy: bool) -> dict | None:
     if c.nahrazuje is not None and c.nahrazuje in regs:
         return None
     polozky, nuly = [], True
@@ -220,7 +279,8 @@ def _cast(c: Podskupina, regs: Mapping[int, int], j: int, popisy: Mapping[int, s
             "manual": p.adr not in MIMO_MANUAL,
             # hodiny a schopnosti měniče nejsou nastavení, mezi rozdíly se nepočítají
             "live": p.typ == "HODINY" or p.adr < 40000,
-            "edit": uprava(p, s, j), "unsupported": neumi(p.adr, regs),
+            "edit": uprava(p, s, j, novy), "unsupported": neumi(p.adr, regs),
+            "transfer": not neumi(p.adr, regs) and prenes(p, s, novy) is not None,
         })
     if not polozky:
         return None
@@ -240,10 +300,10 @@ def zmena(adr: int, stare: list[int], nove: list[int], j: int) -> list[dict]:
 
 def prehled(regs: Mapping[int, int], cesky: bool, popisy: Mapping[int, str] | None = None) -> list[dict]:
     """Skupiny nastavení, které měnič má, s hotovými texty. `popisy` = slovní význam čísel navíc."""
-    j = 0 if cesky else 1
+    j, novy = 0 if cesky else 1, nova_platforma(regs)
     vysledek = []
     for s in SKUPINY:
-        casti = [x for c in s.casti if (x := _cast(c, regs, j, popisy or {}))]
+        casti = [x for c in s.casti if (x := _cast(c, regs, j, popisy or {}, novy))]
         if casti:
             vysledek.append({"key": s.klic, "icon": s.ikona, "name": s.nazev[j], "parts": casti})
     return vysledek

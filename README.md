@@ -28,7 +28,21 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 - Just before writing the value is read again. If it changed meanwhile, nothing is written.
 - After writing the value is read back, so the panel says whether the inverter really took it.
 - Every change is kept in the history and can be undone.
-- Schedules, the work mode, the inverter clock and communication settings can only be viewed for now.
+- **Schedules** are edited in a form: time, days, months, charge or discharge, power and target SOC. Peak shaving, smart
+  charging and the prohibited hours of the generator have their own forms.
+- **Work mode**: newer inverters have separate switches; on the older platform the panel does the whole sequence the
+  vendor app does. The inverter clears its charging schedules on a mode change, undo puts them back.
+- The inverter clock can be set from Home Assistant.
+- **One-off commands**: reconnect to the grid, stop and start the inverter, start without grid, clear the overload history.
+- RS485 speed, Modbus TCP switches and the battery activation code can only be viewed, a mistake there could cut the
+  connection.
+
+### Transfer from a template
+
+Compare an inverter with a backup or a template file, tick the differences and transfer them. Every value goes through the
+same checks as a manual change, is verified, and the whole transfer can be undone at once. What the inverter refuses is
+listed. The country code, the work mode, forced off-grid operation, the battery type and communication settings are never
+transferred.
 
 ### Battery selection
 
@@ -38,7 +52,7 @@ The list (`baterie.json`) holds about 110 commercially available high-voltage se
 the data of the battery manufacturer.
 
 **You change the settings at your own risk.** Writing, undo and the battery type have been tested on a
-15 kW ET G2; the battery limits only against a simulated inverter. Grid protection may
+15 kW ET G2; the battery limits and the work mode of the older platform only against a simulated inverter. Grid protection may
 be changed only as your grid operator requires.
 
 ![Comparison](docs/screenshot-compare.png)
@@ -81,4 +95,5 @@ This project is not affiliated with GoodWe.
 
 Panel v postranní liště s kompletním nastavením měničů GoodWe. Umí porovnat dva měniče nebo měnič se zálohou
 a uložit zálohu. Nastavení uloží do souboru a otevře ho jako šablonu i pro jiný měnič. Zápis je zamčený,
-dokud ho správce neodemkne; každá změna se potvrzuje, ověřuje zpětným přečtením a jde vrátit. Potřebuje běžící integraci GoodWe.
+dokud ho správce neodemkne; každá změna se potvrzuje, ověřuje zpětným přečtením a jde vrátit.
+Umí i rozvrhy, pracovní režim, hodiny měniče a přenos vybraných rozdílů ze šablony do jiného měniče. Potřebuje běžící integraci GoodWe.

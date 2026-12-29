@@ -159,6 +159,11 @@ SKUPINY: list[Skupina] = [
     S("provoz", "mdi:cog-play", ("Provozní režim", "Operating mode"), [
         C(("Režim", "Mode"), [
             P(47000, ("Pracovní režim", "Work mode"), volby=REZIM),
+            zap(47038, "Nucený ostrovní režim", "Forced off-grid mode",
+                ("tak ho používá aplikace výrobce, měnič se jím odpojí od sítě; manuál pro stejný registr uvádí "
+                 "uložení stavu zastavení přes restart",
+                 "used this way by the vendor app, it disconnects the inverter from the grid; the manual describes "
+                 "the same register as keeping the stopped state over a restart")),
             zap(47605, "Záložní režim", "Backup mode"),
             prom(47606, "Nejvyšší nabíjení ze sítě", "Maximum charging from grid", 0, 100, "U16"),
             zap(47870, "Záložní režim: dobíjet i ze sítě", "Backup mode: charge from grid too",
@@ -179,11 +184,12 @@ SKUPINY: list[Skupina] = [
             soc(47544, "Rezerva baterie pro špičky", "Battery reserve for peaks"),
         ]),
         C(("Rozvrhy", "Schedules"), [
-            P(47547 + 6 * i, (f"Rozvrh {i + 1}", f"Schedule {i + 1}"), "ROZVRH2") for i in range(8)
+            P(47547 + 6 * i, (f"Rozvrh {i + 1}", f"Schedule {i + 1}"), "ROZVRH2") for i in range(7)
         ] + [
-            P(47840 + 6 * i, (f"Rozvrh {i + 9}", f"Schedule {i + 9}"), "ROZVRH2") for i in range(5)
+            P(47840 + 6 * i, (f"Rozvrh {i + 8}", f"Schedule {i + 8}"), "ROZVRH2") for i in range(5)
         ] + [
-            P(47834, ("Druhý rozvrh omezení špiček", "Second peak shaving schedule"), "ROZVRH2"),
+            P(47589, ("Omezení špiček nebo chytré nabíjení 1", "Peak shaving or smart charging 1"), "ROZVRH2"),
+            P(47834, ("Omezení špiček nebo chytré nabíjení 2", "Peak shaving or smart charging 2"), "ROZVRH2"),
         ]),
         C(("Rozvrhy (starší tvar)", "Schedules (older format)"), [
             P(47515 + 4 * i, (f"Rozvrh {i + 1}", f"Schedule {i + 1}"), "ROZVRH1") for i in range(4)
@@ -640,7 +646,6 @@ SKUPINY: list[Skupina] = [
             zap(47005, "Ukládání dat", "Data logging"),
             P(47006, ("Interval odesílání dat", "Data upload interval"), krok=5, jed="s", roz=(10, 1280)),
             zap(47010, "Dálkové vypnutí, DRED a RCR", "Remote shutdown, DRED and RCR"),
-            zap(47038, "Pamatovat si stav vypnutí", "Remember stopped state"),
         ]),
         C(("Dálkové omezení výkonu (RCR, EnWG 14a)", "Remote power limiting (RCR, EnWG 14a)"), [
             P(47874, ("Zapojení vstupů", "Input wiring"), volby={
