@@ -134,6 +134,12 @@ def hodiny(s: list[int], j: int) -> str:
     return f"{den} {h:02d}:{mi:02d}:{se:02d}"
 
 
+def _tau(n: int) -> float:
+    """Časová konstanta v sekundách; měnič ukládá 819,2 / (s + 0,2), stejně ji počítá SolarGo."""
+    s = max(819.2 / n - 0.2, 0) if n else 0
+    return round(s, 1 if s < 10 else None)
+
+
 def text(p: Polozka, s: list[int], j: int) -> str:
     """Hodnota pro člověka; j = 0 česky, 1 anglicky."""
     if p.typ.startswith("ROZVRH"):
@@ -151,12 +157,14 @@ def text(p: Polozka, s: list[int], j: int) -> str:
         if not n & 1:
             return ("vypnuto", "off")[j]
         return ", ".join(v[j] for b, v in p.volby.items() if n >> b & 1)
+    if p.typ == "TAU":
+        return _s_jednotkou(_cislo_text(_tau(n), 0 if _tau(n) == int(_tau(n)) else 1, j), p.jed) if n else ("nenastaveno", "not set")[j]
     if p.typ == "PF":
-        if n == 100:
+        if n == 100 and p.adr == 45482:
             return ("vypnuto", "off")[j]
         if 1 <= n <= 20:
             return _cislo_text(-(100 - n) / 100, 2, j)
-        return _cislo_text(n / 100, 2, j) if 80 <= n < 100 else str(n)
+        return _cislo_text(n / 100, 2, j) if 80 <= n <= 100 else str(n)
     if p.volby is not None:
         return p.volby[n][j] if n in p.volby else f"{('neznámá hodnota', 'unknown value')[j]} {n}"
     return _s_jednotkou(_cislo_text(n * p.krok, _des(p.krok), j), p.jed)
@@ -198,8 +206,10 @@ def uprava(p: Polozka, s: list[int], j: int, novy: bool = True) -> dict | None:
     if (volby := _volby(p, novy)) is not None:
         return {"options": [[k, v[j]] for k, v in volby.items()], "value": n, "warn": varovani(p.adr)}
     if p.typ == "PF":
-        return {"value": (n if n > 20 else n - 100) / 100, "min": -0.99, "max": 1, "step": 0.01, "unit": "",
+        return {"value": (n if n > 20 else n - 100 if n else 100) / 100, "min": -0.99, "max": 1, "step": 0.01, "unit": "",
                 "warn": varovani(p.adr)}
+    if p.typ == "TAU":
+        return {"value": min(_tau(n), p.roz[1]), "min": p.roz[0], "max": p.roz[1], "step": 0.1, "unit": p.jed, "warn": varovani(p.adr)}
     return {"value": round(n * p.krok, _des(p.krok)), "min": p.roz[0], "max": p.roz[1], "step": p.krok,
             "unit": p.jed, "warn": varovani(p.adr)}
 
@@ -210,7 +220,7 @@ ROZVRHY = ("ROZVRH1", "ROZVRH2", "ZAKAZ")
 def zapisovatelna(p: Polozka, novy: bool = True) -> bool:
     if p.adr < 40000 or p.adr in NEZAPISOVAT or p.adr in ((47000,) if novy else POZN_STARSI):
         return False
-    return p.typ in (*ROZVRHY, "PF", "BITY") or (p.typ in _CISELNE and (p.volby is not None or p.roz is not None))
+    return p.typ in (*ROZVRHY, "PF", "TAU", "BITY") or (p.typ in _CISELNE and (p.volby is not None or p.roz is not None))
 
 
 def zakoduj(p: Polozka, hodnota, novy: bool = True) -> list[int] | None:
@@ -230,6 +240,10 @@ def zakoduj(p: Polozka, hodnota, novy: bool = True) -> list[int] | None:
         if abs(n - hodnota * 100) > 1e-6 or not (80 <= n <= 100 or -99 <= n <= -80):
             return None
         n = n if n > 0 else n + 100
+    elif p.typ == "TAU":
+        if not p.roz[0] <= hodnota <= p.roz[1]:
+            return None
+        n = round(819.2 / (hodnota + 0.2))
     else:
         n = round(hodnota / p.krok)
         if abs(n * p.krok - hodnota) > 1e-6 or not p.roz[0] <= hodnota <= p.roz[1]:
@@ -254,6 +268,8 @@ def prenes(p: Polozka, s: list[int], novy: bool = True) -> list[int] | None:
         if h is None and rozvrh_prazdny(p, s):
             return R.nenastaveny(p.typ, novy)
         return None if h is None else R.sloz(p.typ, p.adr, novy, R.pro_platformu(h, novy))
+    if p.typ == "TAU":          # zaokrouhlené sekundy by daly trochu jiné číslo
+        return list(s) if 1 <= s[0] <= 4096 else None
     u = uprava(p, s, 0, novy)
     nove = zakoduj(p, u["value"], novy)
     return nove if nove == list(s) else None

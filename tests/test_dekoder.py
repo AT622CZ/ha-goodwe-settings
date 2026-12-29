@@ -153,3 +153,13 @@ def test_hodiny_na_registry():
     s = A.hodiny(datetime(2026, 12, 28, 19, 34, 35))
     assert s == [0x1A0C, 0x1C13, 0x2223] and A.na_vteriny(s) - A.na_vteriny([0x1A0C, 0x1C13, 0x221E]) == 5
     assert A.na_vteriny([0, 0x0FFF, 0]) is None
+
+
+def test_casova_konstanta_a_ucinik():
+    from custom_components.goodwe_nastaveni.dekoder import prenes, text
+    from custom_components.goodwe_nastaveni.katalog import vsechny
+    p = {x.adr: x for x in vsechny()}
+    assert [text(p[45512], [n], 0) for n in (0, 683, 439, 4096, 14)] == ["nenastaveno", "1 s", "1,7 s", "0 s", "58 s"]
+    assert prenes(p[45512], [439]) == [439] and prenes(p[45512], [0]) is None
+    assert text(p[45540], [100], 1) == "1" and text(p[45482], [100], 1) == "off"
+    assert prenes(p[45540], [5]) == [5] and prenes(p[45351], [9]) is None

@@ -18,15 +18,16 @@ NEZAPISOVAT: frozenset[int] = frozenset({
 # Pojistka na nejnižší úrovni: sem se nezapíše ani omylem. 45320 maže alarmy.
 ZAKAZANE: frozenset[int] = frozenset({45320})
 
-# Ze šablony se nepřenášejí: předpis přepíše všechny ochrany, režim je víc zápisů a ostrov odpojí síť.
-NEPRENASET: frozenset[int] = frozenset({45244, 47000, 47038})
+# Ze šablony se nepřenášejí: předpis přepíše všechny ochrany, režim je víc zápisů, ostrov odpojí síť
+# a počet modulů i převod traf patří k zařízení připojenému na místě.
+NEPRENASET: frozenset[int] = frozenset({45244, 47000, 47038, 45351, 45376, 47456, 47479})
 
 _SKUPINA_VAROVANI = {"sit": "grid", "pripojeni": "grid", "krivky": "grid", "frt": "grid", "baterie": "battery"}
 _VAROVANI: dict[int, str] = {
     p.adr: v for s in SKUPINY if (v := _SKUPINA_VAROVANI.get(s.klic)) for c in s.casti for p in c.polozky
 } | {
     45244: "country", 47000: "mode", 47038: "island",
-    45252: "backup", 45253: "backup", 45255: "backup", 45257: "backup", 45288: "backup",
+    45252: "backup", 45253: "backup", 45255: "backup", 45257: "backup", 45288: "backup", 45300: "backup",
     47511: "ems", 47512: "ems", 42000: "ems", 42001: "ems", 47505: "ems",
     47595: "load", 47596: "load", 47604: "load", 47746: "load",
 }

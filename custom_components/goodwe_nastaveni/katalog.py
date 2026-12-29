@@ -13,7 +13,7 @@ from goodwe.const import SAFETY_COUNTRIES
 
 T = tuple[str, str]   # (česky, anglicky)
 
-VELIKOST = {"U16": 1, "S16": 1, "U32": 2, "S32": 2, "HEX": 1, "BCD": 1, "BITY": 1, "PF": 1, "BIT": 1, "ROZVRH1": 4, "ROZVRH2": 6,
+VELIKOST = {"U16": 1, "S16": 1, "U32": 2, "S32": 2, "HEX": 1, "BCD": 1, "BITY": 1, "PF": 1, "TAU": 1, "BIT": 1, "ROZVRH1": 4, "ROZVRH2": 6,
             "ZAKAZ": 3, "HODINY": 3}
 
 
@@ -104,6 +104,10 @@ def soc(adr: int, cs: str, en: str, krok=1.0, pozn=None) -> Polozka:
     return P(adr, (cs, en), krok=krok, jed="%", roz=(0, 100), pozn=pozn)
 
 
+def tau(adr: int) -> Polozka:
+    return P(adr, ("Časová konstanta", "Time constant"), "TAU", jed="s", roz=(0, 60))
+
+
 def ms(adr: int, cs: str, en: str) -> Polozka:
     return P(adr, (cs, en), "U32", 1, "ms", roz=(10, 7200000))
 
@@ -171,6 +175,10 @@ POZN_STARSI: dict[int, T] = {
 }
 KAPACITA_POZN: T = ("není změřená; výběr baterie sem zapíše hodnotu ze seznamu, u obecného typu zadejte skutečnou",
                     "not measured; selecting a battery writes the listed value here, for a generic type enter the real one")
+TRAFO_POZN: T = ("jen pro elektroměr GM330 s externími trafy, třeba 3000 A : 5 A = 600; u GM3000 nechte beze změny, přestal by měřit správně",
+                 "only for the GM330 meter with external CTs, e.g. 3000 A : 5 A = 600; leave it unchanged with GM3000, it would stop metering correctly")
+MODULY_POZN: T = ("při výběru baterie ho měnič dostane od baterie; ručně jen u obecného typu",
+                  "reported by the battery when it is selected; enter it only for a generic type")
 MEZ_POZN: T = ("patří k typu baterie, samostatnou změnu některé měniče nepřijmou",
                "belongs to the battery type, some inverters do not take a separate change")
 
@@ -242,7 +250,7 @@ SKUPINY: list[Skupina] = [
         ]),
         C(("Pevný účiník a výkon (nový tvar)", "Fixed factor and power (new format)"), [
             zap(45539, "Pevný účiník", "Fixed power factor"),
-            P(45540, ("Hodnota účiníku", "Power factor value"), krok=0.01),
+            P(45540, ("Hodnota účiníku", "Power factor value"), "PF"),
             P(45541, ("Druh účiníku (surově)", "Power factor type (raw)")),
             zap(45542, "Pevný jalový výkon", "Fixed reactive power"),
             zap(45543, "Pevný činný výkon", "Fixed active power"),
@@ -258,7 +266,7 @@ SKUPINY: list[Skupina] = [
             P(47514, ("Protokol baterie", "Battery protocol"), "HEX"),
             P(47504, ("Číslo typu baterie", "Battery type index")),
             P(45350, ("Kapacita", "Capacity"), jed="Ah", roz=(25, 2000), pozn=KAPACITA_POZN),
-            P(45351, ("Počet modulů", "Number of modules")),
+            P(45351, ("Počet modulů", "Number of modules"), roz=(1, 30), pozn=MODULY_POZN),
             volt(45352, "Nejvyšší nabíjecí napětí", "Maximum charge voltage", 150, 600, MEZ_POZN),
             P(45353, ("Nejvyšší nabíjecí proud", "Maximum charge current"), krok=0.1, jed="A", roz=(0, 100)),
             volt(45354, "Nejnižší napětí", "Minimum voltage", 150, 600, MEZ_POZN),
@@ -275,7 +283,7 @@ SKUPINY: list[Skupina] = [
             P(47618, ("Protokol baterie", "Battery protocol"), "HEX"),
             P(47617, ("Číslo typu baterie", "Battery type index")),
             P(45375, ("Kapacita", "Capacity"), jed="Ah", roz=(25, 2000), pozn=KAPACITA_POZN),
-            P(45376, ("Počet modulů", "Number of modules")),
+            P(45376, ("Počet modulů", "Number of modules"), roz=(1, 30), pozn=MODULY_POZN),
             volt(45377, "Nejvyšší nabíjecí napětí", "Maximum charge voltage", 150, 600, MEZ_POZN),
             P(45378, ("Nejvyšší nabíjecí proud", "Maximum charge current"), krok=0.1, jed="A", roz=(0, 100)),
             volt(45379, "Nejnižší napětí", "Minimum voltage", 150, 600, MEZ_POZN),
@@ -365,8 +373,9 @@ SKUPINY: list[Skupina] = [
               pozn=("podle hlavního jističe", "by the main circuit breaker")),
         ]),
         C(("Port generátoru", "Generator port"), [
-            P(45300, ("Co je připojené (surově)", "Connected device (raw)"),
-              pozn=("0 = nic", "0 = nothing")),
+            P(45300, ("Co je připojené", "Connected device"), volby={
+                2: ("nic", "nothing"), 0: ("generátor (na síťovém výstupu)", "generator (on-grid port)"),
+                3: ("střídač s panely (na zálohovaném výstupu)", "PV inverter (backup port)")}),
         ]),
         C(("Generátor", "Generator"), [
             P(47745, ("Způsob spouštění", "Start mode"), volby={
@@ -500,7 +509,8 @@ SKUPINY: list[Skupina] = [
               roz=(-100, 200)),
             hz(45520, "Ukončit nabíjení při frekvenci", "Stop charging at frequency"),
             hz(45521, "Ukončit vybíjení při frekvenci", "Stop discharging at frequency"),
-            P(45452, ("Příznaky P(f)", "P(f) flags"), "HEX"),
+            P(45452, ("Příznaky P(f) (surově)", "P(f) flags (raw)"), roz=(0, 65535),
+              pozn=("význam jednotlivých bitů není popsaný", "the meaning of the bits is not documented")),
         ]),
         C(("Účiník podle výkonu cosφ(P)", "Power factor by power cosφ(P)"), [
             zap(45433, "Křivka cosφ(P)", "cosφ(P) curve"),
@@ -511,7 +521,7 @@ SKUPINY: list[Skupina] = [
             volt(45440, "Zapnout od napětí", "Lock-in voltage"),
             volt(45441, "Vypnout pod napětím", "Lock-out voltage"),
             prom(45442, "Vypnout pod výkonem", "Lock-out power"),
-            P(45510, ("Časová konstanta (surově)", "Time constant (raw)")),
+            tau(45510),
         ]),
         C(("Jalový výkon podle napětí Q(U)", "Reactive power by voltage Q(U)"), [
             zap(45456, "Křivka Q(U)", "Q(U) curve"),
@@ -521,7 +531,7 @@ SKUPINY: list[Skupina] = [
                 volt(45459 + 2 * i, f"Bod {i + 1}: napětí", f"Point {i + 1}: voltage"),
                 prom(45460 + 2 * i, f"Bod {i + 1}: jalový výkon", f"Point {i + 1}: reactive power"))],
             P(45467, ("Nejnižší cosφ (surově)", "Minimum cosφ (raw)"), "S16"),
-            P(45468, ("Časová konstanta (surově)", "Time constant (raw)")),
+            tau(45468),
         ]),
         C(("Činný výkon podle napětí P(U)", "Active power by voltage P(U)"), [
             zap(45472, "Křivka P(U)", "P(U) curve"),
@@ -529,7 +539,7 @@ SKUPINY: list[Skupina] = [
             *[p for i in range(4) for p in (
                 volt(45474 + 2 * i, f"Bod {i + 1}: napětí", f"Point {i + 1}: voltage"),
                 prom(45475 + 2 * i, f"Bod {i + 1}: výkon", f"Point {i + 1}: power"))],
-            P(45512, ("Časová konstanta (surově)", "Time constant (raw)")),
+            tau(45512),
         ]),
         C(("Všechny křivky", "All curves"), [
             P(45491, ("Hromadné vypnutí křivek", "Disable all curves"),
@@ -630,8 +640,8 @@ SKUPINY: list[Skupina] = [
         ], nulova_nepouzita=True),
         C(("Pokles napětí po bodech", "Voltage dip by points"), [
             p for i in range(7) for p in (
-                P(45920 + 2 * i, (f"Bod {i + 1}: napětí", f"Point {i + 1}: voltage"), krok=0.1, jed="V"),
-                P(45921 + 2 * i, (f"Bod {i + 1}: čas", f"Point {i + 1}: time"), krok=20, jed="ms"))
+                P(45920 + 2 * i, (f"Bod {i + 1}: napětí", f"Point {i + 1}: voltage"), krok=0.1, jed="V", roz=(0, 300)),
+                P(45921 + 2 * i, (f"Bod {i + 1}: čas", f"Point {i + 1}: time"), krok=20, jed="ms", roz=(0, 1200000)))
         ], nulova_nepouzita=True),
         C(("Výkon při poruše a po ní", "Power during and after a fault"), [
             P(45825, ("Přednost při poruše", "Priority during a fault"), volby={
@@ -647,8 +657,8 @@ SKUPINY: list[Skupina] = [
     ]),
     S("mereni", "mdi:meter-electric", ("Měření a komunikace", "Metering and communication"), [
         C(("Elektroměr", "Meter"), [
-            P(47456, ("Převod měřicích traf, elektroměr 1", "CT ratio, meter 1")),
-            P(47479, ("Převod měřicích traf, elektroměr 2", "CT ratio, meter 2")),
+            P(47456, ("Převod měřicích traf, elektroměr 1", "CT ratio, meter 1"), roz=(0, 3000), pozn=TRAFO_POZN),
+            P(47479, ("Převod měřicích traf, elektroměr 2", "CT ratio, meter 2"), roz=(0, 3000), pozn=TRAFO_POZN),
             zap(47015, "Obrácený směr proudového trafa", "Reversed CT"),
             P(47464, ("Rozmístění elektroměrů", "Meter layout"), volby=ELEKTROMERY),
             P(50091, ("Rozmístění zjištěné měničem", "Layout detected by the inverter"), volby=ELEKTROMERY),
