@@ -37,7 +37,8 @@ then offers the limits that belong to the detected number of modules. The origin
 The list (`baterie.json`) holds about 110 commercially available high-voltage series. Always check the limits against
 the data of the battery manufacturer.
 
-**You change the settings at your own risk.** Writing has been tested against a simulated inverter only. Grid protection may
+**You change the settings at your own risk.** Writing, undo and the battery type have been tested on a
+15 kW ET G2; the battery limits only against a simulated inverter. Grid protection may
 be changed only as your grid operator requires.
 
 ![Comparison](docs/screenshot-compare.png)
