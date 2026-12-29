@@ -161,5 +161,5 @@ def test_casova_konstanta_a_ucinik():
     p = {x.adr: x for x in vsechny()}
     assert [text(p[45512], [n], 0) for n in (0, 683, 439, 4096, 14)] == ["nenastaveno", "1 s", "1,7 s", "0 s", "58 s"]
     assert prenes(p[45512], [439]) == [439] and prenes(p[45512], [0]) is None
-    assert text(p[45540], [100], 1) == "1" and text(p[45482], [100], 1) == "off"
+    assert text(p[45540], [100], 1) == "1.00" and text(p[45482], [100], 1) == "off"
     assert prenes(p[45540], [5]) == [5] and prenes(p[45351], [9]) is None
