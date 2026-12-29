@@ -112,6 +112,14 @@ class Spravce:
     def historie(self, entry_id: str) -> list[dict]:
         return self.data["historie"].setdefault(self._klic(self._entry(entry_id)), [])
 
+    def nepresly(self, entry_id: str) -> set[int]:
+        """Nastavení, jejichž poslední změnu měnič nepřijal."""
+        posledni: dict[int, bool] = {}
+        for z in self.historie(entry_id):
+            for x in z["changes"] if z["kind"] == "setting" else ():
+                posledni[x["adr"]] = z["result"] in ("rejected", "not_accepted")
+        return {adr for adr, ne in posledni.items() if ne}
+
     def seznam(self) -> dict:
         menice = []
         for e in self.hass.config_entries.async_entries(GOODWE_DOMAIN):

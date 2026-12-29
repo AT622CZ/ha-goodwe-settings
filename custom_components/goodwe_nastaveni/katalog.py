@@ -66,8 +66,8 @@ def zap(adr: int, cs: str, en: str, pozn: T | None = None) -> Polozka:
     return P(adr, (cs, en), volby=VYP, pozn=pozn)
 
 
-def volt(adr: int, cs: str, en: str, od=60, do=300) -> Polozka:
-    return P(adr, (cs, en), krok=0.1, jed="V", roz=(od, do))
+def volt(adr: int, cs: str, en: str, od=60, do=300, pozn: T | None = None) -> Polozka:
+    return P(adr, (cs, en), krok=0.1, jed="V", roz=(od, do), pozn=pozn)
 
 
 def hz(adr: int, cs: str, en: str) -> Polozka:
@@ -154,6 +154,9 @@ REZIM: dict[int, T] = {
     2: ("záložní", "backup"), 3: ("ekonomický", "eco"),
     4: ("omezení špiček", "peak shaving"), 5: ("vlastní spotřeba", "self-use"),
 }
+
+MEZ_POZN: T = ("patří k typu baterie, samostatnou změnu některé měniče nepřijmou",
+               "belongs to the battery type, some inverters do not take a separate change")
 
 SKUPINY: list[Skupina] = [
     S("provoz", "mdi:cog-play", ("Provozní režim", "Operating mode"), [
@@ -242,9 +245,9 @@ SKUPINY: list[Skupina] = [
             P(47504, ("Číslo typu baterie", "Battery type index")),
             P(45350, ("Kapacita", "Capacity"), jed="Ah"),
             P(45351, ("Počet modulů", "Number of modules")),
-            volt(45352, "Nejvyšší nabíjecí napětí", "Maximum charge voltage", 150, 600),
+            volt(45352, "Nejvyšší nabíjecí napětí", "Maximum charge voltage", 150, 600, MEZ_POZN),
             P(45353, ("Nejvyšší nabíjecí proud", "Maximum charge current"), krok=0.1, jed="A", roz=(0, 100)),
-            volt(45354, "Nejnižší napětí", "Minimum voltage", 150, 600),
+            volt(45354, "Nejnižší napětí", "Minimum voltage", 150, 600, MEZ_POZN),
             P(45355, ("Nejvyšší vybíjecí proud", "Maximum discharge current"), krok=0.1, jed="A", roz=(0, 100)),
             soc(45356, "Nejnižší nabití se sítí", "Minimum SOC on grid",
                 pozn=("hloubka vybití = 100 − tato hodnota", "depth of discharge = 100 − this value")),
@@ -259,9 +262,9 @@ SKUPINY: list[Skupina] = [
             P(47617, ("Číslo typu baterie", "Battery type index")),
             P(45375, ("Kapacita", "Capacity"), jed="Ah"),
             P(45376, ("Počet modulů", "Number of modules")),
-            volt(45377, "Nejvyšší nabíjecí napětí", "Maximum charge voltage", 150, 600),
+            volt(45377, "Nejvyšší nabíjecí napětí", "Maximum charge voltage", 150, 600, MEZ_POZN),
             P(45378, ("Nejvyšší nabíjecí proud", "Maximum charge current"), krok=0.1, jed="A", roz=(0, 100)),
-            volt(45379, "Nejnižší napětí", "Minimum voltage", 150, 600),
+            volt(45379, "Nejnižší napětí", "Minimum voltage", 150, 600, MEZ_POZN),
             P(45380, ("Nejvyšší vybíjecí proud", "Maximum discharge current"), krok=0.1, jed="A", roz=(0, 100)),
             soc(45381, "Nejnižší nabití se sítí", "Minimum SOC on grid"),
             volt(45382, "Nejnižší napětí v ostrovu", "Minimum voltage off grid", 150, 600),

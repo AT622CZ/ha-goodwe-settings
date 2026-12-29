@@ -303,9 +303,13 @@ async def test_zapis_potize(hass, hass_ws_client):
     inv.zapis_chyba = None
     inv.drzi = {47510}
     assert (await zapis(1))["result"] == "not_accepted"
+    def nepresla(d):
+        return next(x["refused"] for g in d["groups"] for c in g["parts"] for x in c["items"] if x["adr"] == 47510)
+    assert nepresla(await ws(k, "data", inverter=i))
     inv.drzi = set()
     inv.ztrat_potvrzeni = True                     # zapsalo se, jen se ztratila odpověď
     assert (await zapis(1))["result"] == "ok"
+    assert not nepresla(await ws(k, "data", inverter=i))
     inv.ztrat_potvrzeni = False
     inv.po_zapisu = lambda _: setattr(inv, "mrtvy", True)
     assert (await zapis(2))["result"] == "unknown"

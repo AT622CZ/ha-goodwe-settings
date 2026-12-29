@@ -26,7 +26,7 @@ export limit, batteries, PV, backup, generator, grid protection, control curves,
 - Every change shows the old and the new value and has to be confirmed. Grid protection, battery limits, the backup
   output and similar settings carry a warning.
 - Just before writing the value is read again. If it changed meanwhile, nothing is written.
-- After writing the value is read back, so the panel says whether the inverter really took it.
+- After writing the value is read back. If the inverter kept its own value, the dialog says so and the setting stays marked.
 - Every change is kept in the history and can be undone.
 - **Schedules** are edited in a form: time, days, months, charge or discharge, power and target SOC. Peak shaving, smart
   charging and the prohibited hours of the generator have their own forms.

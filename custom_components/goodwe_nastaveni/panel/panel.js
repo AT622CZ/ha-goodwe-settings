@@ -11,7 +11,7 @@ const TXT = {
     unlock: "Odemknout zápis", unlocking: "Čtu a zálohuji…", lock: "Zamknout", unlocked: "Zápis je odemčený ještě", min: "min",
     unlockAsk: "Přečte se celé nastavení, uloží se záloha a na 15 minut půjde měnit hodnoty. Každá změna se ještě potvrzuje zvlášť.",
     inverter: "Měnič", pick: "vyberte", change: "Změnit", now: "Teď", next: "Nově", cont: "Pokračovat", back: "Zpět", cancel: "Zrušit", close: "Zavřít", write: "Zapsat do měniče", writing: "Zapisuji a ověřuji…",
-    understand: "Rozumím a chci pokračovat", unsupported: "Měnič hlásí, že tuhle funkci neumí. Hodnotu možná přijme, ale nic neudělá.",
+    failTitle: "Hodnota se nezměnila", nowIn: "V měniči je", refused: "poslední změnu měnič nepřijal", unsupported: "Měnič hlásí, že tuhle funkci neumí. Hodnotu možná přijme, ale nic neudělá.",
     unsupportedTag: "měnič hlásí, že to neumí", autoBackups: "Zálohy před zápisem", badNumber: "Zadejte číslo v povoleném rozsahu.",
     warn: {
       grid: "Ochrany a regulace sítě předepisuje provozovatel sítě. Špatná hodnota může měnič odpojit nebo porušit podmínky připojení.",
@@ -26,7 +26,7 @@ const TXT = {
     },
     result: {
       ok: "Zapsáno a ověřeno.", same: "Měnič už tuhle hodnotu má, nic se nezapsalo.", rejected: "Měnič zápis odmítl, hodnota se nezměnila.",
-      not_accepted: "Měnič zápis přijal, ale po přečtení má jinou hodnotu.", unknown: "Po zápisu měnič neodpovídá, výsledek není jistý. Načtěte nastavení znovu.",
+      not_accepted: "Měnič zápis potvrdil, ale nechal si původní nebo jinou hodnotu.", unknown: "Po zápisu měnič neodpovídá, výsledek není jistý. Načtěte nastavení znovu.",
       sent: "Odesláno, výsledek není známý.", done: "Měnič příkaz přijal.", partial: "Část hodnot měnič nepřijal.",
     },
     history: "Historie změn", noHistory: "Zatím se nic neměnilo.", undo: "Vrátit", undoAsk: "Vrátit hodnoty, které platily před touto změnou?",
@@ -65,7 +65,7 @@ const TXT = {
     unlock: "Unlock writing", unlocking: "Reading and backing up…", lock: "Lock", unlocked: "Writing is unlocked for another", min: "min",
     unlockAsk: "All settings will be read, a backup saved, and values can be changed for 15 minutes. Every change is still confirmed separately.",
     inverter: "Inverter", pick: "choose", change: "Change", now: "Now", next: "New", cont: "Continue", back: "Back", cancel: "Cancel", close: "Close", write: "Write to inverter", writing: "Writing and verifying…",
-    understand: "I understand and want to continue", unsupported: "The inverter says it does not support this feature. It may accept the value but do nothing.",
+    failTitle: "The value did not change", nowIn: "The inverter has", refused: "the inverter did not take the last change", unsupported: "The inverter says it does not support this feature. It may accept the value but do nothing.",
     unsupportedTag: "not supported according to the inverter", autoBackups: "Backups before writing", badNumber: "Enter a number within the allowed range.",
     warn: {
       grid: "Grid protection and control are prescribed by the grid operator. A wrong value can disconnect the inverter or break the connection terms.",
@@ -80,7 +80,7 @@ const TXT = {
     },
     result: {
       ok: "Written and verified.", same: "The inverter already has this value, nothing was written.", rejected: "The inverter rejected the write, the value did not change.",
-      not_accepted: "The inverter accepted the write but reads back a different value.", unknown: "The inverter does not answer after the write, the result is uncertain. Read the settings again.",
+      not_accepted: "The inverter confirmed the write but kept the original or another value.", unknown: "The inverter does not answer after the write, the result is uncertain. Read the settings again.",
       sent: "Sent, result unknown.", done: "The inverter accepted the command.", partial: "The inverter did not take some of the values.",
     },
     history: "Change history", noHistory: "Nothing has been changed yet.", undo: "Undo", undoAsk: "Restore the values from before this change?",
@@ -163,6 +163,10 @@ dialog label.f { margin-bottom:12px; flex:none; }
 dialog input[type=number] { font:inherit; font-size:16px; padding:9px 10px; border-radius:8px; width:100%; box-sizing:border-box;
   border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); }
 dialog .warn { padding:10px 12px; border-radius:8px; background:color-mix(in srgb, var(--warning-color, #ffa600) 16%, transparent); }
+dialog .fail { display:flex; gap:12px; align-items:flex-start; padding:14px; border-radius:10px; margin-bottom:14px; font-size:14px; line-height:1.45;
+  border:2px solid var(--error-color, #db4437); background:color-mix(in srgb, var(--error-color, #db4437) 18%, transparent); }
+dialog .fail b { font-size:16px; } dialog .fail ha-icon { color:var(--error-color, #db4437); flex:none; }
+.n small.no { color:var(--error-color, #db4437); }
 dialog .btns { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:16px; }
 dialog dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0 0 12px; font-size:14px; }
 dialog input[type=time] { font:inherit; font-size:16px; padding:8px 10px; border-radius:8px; width:100%; box-sizing:border-box;
@@ -302,32 +306,38 @@ class GoodweNastaveniPanel extends HTMLElement {
 
   _lock() { this._do(async () => { await this._ws("unlock", { inverter: this._inverter, unlock: false }); await this._refresh(); }); }
 
-  // odešle zápis z dialogu, zavře ho a ukáže výsledek
+  // odešle zápis z dialogu; úspěch okno zavře, neúspěch v něm zůstane vidět
   async _send(d, name, type, data, after) {
     const t = this.t;
     d.busy = true;
     d.fill(h("p", {}, t.writing));
-    let msg, bad = false;
+    let msg, bad = false, failed = [];
     try {
       const r = await this._ws(type, { inverter: this._inverter, ...data });
-      msg = t.result[r.result]; bad = !["ok", "same", "done"].includes(r.result);
-      if (r.failed?.length) msg += ` ${t.failed} ${r.failed.map((a) => this._nameOf(a)).join(", ")}`;
+      msg = t.result[r.result]; bad = !["ok", "same", "done"].includes(r.result); failed = r.failed || [];
     } catch (x) { msg = this._error(x); bad = true; }
+    await this._finish(d, name ? `${name}: ${msg}` : msg, bad && msg, data.item, failed);
+    if (!bad && after) after(name ? `${name}: ${msg}` : msg);
+  }
+
+  async _finish(d, done, bad, item, failed = []) {
+    await this._do(() => this._refresh(bad ? null : done));
     d.busy = false;
-    d.close();
-    msg = name ? `${name}: ${msg}` : msg;
-    await this._do(() => this._refresh(bad ? null : msg));
-    if (bad) { this.s.err = msg; this._render(); } else if (after) after(msg);
+    if (!bad) { d.close(); return; }
+    const t = this.t, now = item && this._items().find((i) => i.id === item);
+    d.fill(h("div", { class: "fail", role: "alert" }, h("ha-icon", { icon: "mdi:close-circle" }), h("div", {}, h("b", {}, t.failTitle), h("div", {}, bad))),
+      now?.a ? h("dl", {}, h("dt", {}, t.nowIn), h("dd", {}, h("b", {}, now.a.text))) : null,
+      failed.length ? [h("p", {}, t.failed), h("div", { class: "pre", tabindex: "0" }, failed.map((a) => h("div", {}, this._nameOf(a))))] : null,
+      this._btns(h("button", { class: "hl", onclick: () => d.close() }, t.close)));
   }
 
   _nameOf(adr) { return this.s.a.groups.flatMap((g) => g.parts.flatMap((p) => p.items)).find((i) => i.adr === adr)?.name || String(adr); }
 
-  // potvrzení s varováním; `go` se spustí až po souhlasu
+  // potvrzovací okno, případně s varováním
   _confirm(d, body, warn, label, back, go) {
-    const t = this.t, ok = h("button", { class: "hl", disabled: !!warn, onclick: go }, label);
-    d.fill(body, warn ? [h("p", { class: "warn" }, t.warn[warn]),
-      h("label", { class: "chk" }, h("input", { type: "checkbox", onchange: (e) => { ok.disabled = !e.target.checked; } }), t.understand)] : null,
-      this._btns(h("button", { onclick: back || (() => d.close()) }, back ? t.back : t.cancel), ok));
+    const t = this.t;
+    d.fill(body, warn ? h("p", { class: "warn" }, t.warn[warn]) : null,
+      this._btns(h("button", { onclick: back || (() => d.close()) }, back ? t.back : t.cancel), h("button", { class: "hl", onclick: go }, label)));
   }
 
   _change(item) {
@@ -419,12 +429,11 @@ class GoodweNastaveniPanel extends HTMLElement {
   _transfer() {
     const t = this.t, d = this._dialog(t.transfer), items = this._items().filter((i) => this.s.sel.has(i.id) && this._canTransfer(i));
     const warn = [...new Set(items.map((i) => i.a.edit.warn).filter(Boolean))];
-    const go = h("button", { class: "hl", disabled: warn.length > 0, onclick: () => this._send(d, t.transfer, "apply",
+    const go = h("button", { class: "hl", onclick: () => this._send(d, t.transfer, "apply",
       { backup: this.s.cmp.slice(7), items: Object.fromEntries(items.map((i) => [i.id, i.a.raw])) }) }, `${t.write} (${items.length})`);
     d.fill(h("dl", {}, h("dt", {}, t.inverter), h("dd", {}, this.s.a.inverter)), h("p", {}, t.transferAsk),
       h("div", { class: "pre", tabindex: "0" }, items.map((i) => h("div", {}, `${i.name}: ${i.a.text} → `, h("b", {}, i.b.text)))),
       warn.map((w) => h("p", { class: "warn" }, t.warn[w])),
-      warn.length ? h("label", { class: "chk" }, h("input", { type: "checkbox", onchange: (e) => { go.disabled = !e.target.checked; } }), t.understand) : null,
       this._btns(h("button", { onclick: () => d.close() }, t.cancel), go));
   }
 
@@ -504,14 +513,8 @@ class GoodweNastaveniPanel extends HTMLElement {
       series.replaceChildren(...(!m ? [] : m.series.map((r, i) => h("option", { value: i }, r.name))));
       fillGo();
     };
-    const agree = h("input", { type: "checkbox", onchange: () => fillGo() });
-    const fillGo = () => { go.disabled = !agree.checked || maker.value === ""; };
-    const finish = async (msg, bad) => {
-      d.busy = false;
-      d.close();
-      await this._do(() => this._refresh(bad ? null : msg));
-      if (bad) { this.s.err = msg; this._render(); }
-    };
+    const fillGo = () => { go.disabled = maker.value === ""; };
+    const finish = (msg, bad) => this._finish(d, msg, bad && msg);
     const undo = (id) => h("button", { onclick: async () => {
       d.busy = true;
       d.fill(h("p", {}, t.writing));
@@ -554,7 +557,7 @@ class GoodweNastaveniPanel extends HTMLElement {
     };
     fill();
     d.fill(h("dl", {}, h("dt", {}, t.inverter), h("dd", {}, this.s.a.inverter)), h("label", { class: "f" }, t.maker, maker), box,
-      h("p", { class: "warn" }, t.batWarn), h("label", { class: "chk" }, agree, t.understand),
+      h("p", { class: "warn" }, t.batWarn),
       this._btns(h("button", { onclick: () => d.close() }, t.cancel), go));
   }
 
@@ -739,7 +742,8 @@ class GoodweNastaveniPanel extends HTMLElement {
       edit && x?.edit && this._open_ ? h("button", { "aria-label": `${t.change}: ${x.name}`, onclick: () => this._change(x) }, x.edit.command ? t.clockSet : t.change) : null);
     const row = (i) => h("div", { class: `row${cmp ? " cmp" : ""}${cmp && differs(i) ? " diff" : ""}` },
       h("div", { class: "n" }, sel && this._canTransfer(i) ? h("label", {}, h("input", { type: "checkbox", checked: s.sel.has(i.id),
-        onchange: (e) => { if (e.target.checked) s.sel.add(i.id); else s.sel.delete(i.id); tools(); } }), i.name) : i.name, h("small", {}, [`${t.register} ${i.adr}`, i.range && `${t.range} ${i.range}`, !i.manual && t.noManual, sel && differs(i) && !this._canTransfer(i) && t.transferNo, i.a?.unsupported && t.unsupportedTag, i.note].filter(Boolean).join(" · "))),
+        onchange: (e) => { if (e.target.checked) s.sel.add(i.id); else s.sel.delete(i.id); tools(); } }), i.name) : i.name, h("small", {}, [`${t.register} ${i.adr}`, i.range && `${t.range} ${i.range}`, !i.manual && t.noManual, sel && differs(i) && !this._canTransfer(i) && t.transferNo, i.a?.unsupported && t.unsupportedTag, i.note].filter(Boolean).join(" · ")),
+        i.a?.refused ? h("small", { class: "no" }, t.refused) : null),
       val(i.a, true), cmp ? val(i.b) : null);
     const head = () => cmp ? h("div", { class: "row cmp head" }, h("div"), h("div", { class: "v" }, s.a.name), h("div", { class: "v" }, s.b.name)) : null;
     const all = groups.flatMap((g) => g.parts.flatMap((p) => p.items));

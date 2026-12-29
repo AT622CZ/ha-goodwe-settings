@@ -50,10 +50,14 @@ async def ws_data(spravce: Spravce, msg: dict) -> dict | None:
     if z is None:
         return None
     cesky, regs = msg["language"].startswith("cs"), {int(a): h for a, h in z["registry"].items()}
+    skupiny = prehled(regs, cesky, spravce.popisy_baterii(regs, cesky))
+    nepresly = spravce.nepresly(msg["inverter"]) if "inverter" in msg else ()
+    for p in (p for s in skupiny for c in s["parts"] for p in c["items"]):
+        p["refused"] = p["adr"] in nepresly
     return {
         "name": z.get("nazev") or z["menic"], "inverter": z["menic"], "model": z["model"],
         "firmware": z["firmware"], "time": z["cas"], "registers": z["registry"],
-        "groups": prehled(regs, cesky, spravce.popisy_baterii(regs, cesky)),
+        "groups": skupiny,
         "commands": [
             {"id": k, "name": p.nazev[not cesky], "note": p.popis[not cesky], "warn": p.varovani}
             for k, p in PRIKAZY.items()
