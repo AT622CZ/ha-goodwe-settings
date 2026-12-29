@@ -144,7 +144,9 @@ def test_prenos():
 
 def test_rezim_podle_platformy():
     p = {x.klic: x for x in K.vsechny()}
-    assert [D.zapisovatelna(p[a], n) for a in ("47000", "47038") for n in (True, False)] == [False, True, True, False]
+    assert [D.zapisovatelna(p[a], n) for a in ("47000", "47038", "47605") for n in (True, False)] == [False, True, True, False, True, False]
+    assert D._poznamka(p["47000"], False) is None and "ostrovní" in D._poznamka(p["47038"], False)[0]
+    assert D._poznamka(p["47605"], True) is None and "záložní" in D._poznamka(p["47605"], False)[0]
 
 
 def test_hodiny_na_registry():

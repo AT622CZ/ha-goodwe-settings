@@ -7,11 +7,11 @@ from collections.abc import Mapping
 
 try:
     from . import rozvrhy as R
-    from .katalog import MIMO_MANUAL, SKUPINY, VELIKOST, Polozka, Podskupina
+    from .katalog import MIMO_MANUAL, POZN_STARSI, SKUPINY, VELIKOST, Polozka, Podskupina
     from .pravidla import NEPRENASET, NEZAPISOVAT, neumi, nova_platforma, varovani
 except ImportError:   # samostatné spuštění mimo HA
     import rozvrhy as R
-    from katalog import MIMO_MANUAL, SKUPINY, VELIKOST, Polozka, Podskupina
+    from katalog import MIMO_MANUAL, POZN_STARSI, SKUPINY, VELIKOST, Polozka, Podskupina
     from pravidla import NEPRENASET, NEZAPISOVAT, neumi, nova_platforma, varovani
 
 DNY = (("Ne", "Po", "Út", "St", "Čt", "Pá", "So"), ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"))
@@ -208,7 +208,7 @@ ROZVRHY = ("ROZVRH1", "ROZVRH2", "ZAKAZ")
 
 
 def zapisovatelna(p: Polozka, novy: bool = True) -> bool:
-    if p.adr < 40000 or p.adr in NEZAPISOVAT or p.adr == (47000 if novy else 47038):
+    if p.adr < 40000 or p.adr in NEZAPISOVAT or p.adr in ((47000,) if novy else POZN_STARSI):
         return False
     return p.typ in (*ROZVRHY, "PF", "BITY") or (p.typ in _CISELNE and (p.volby is not None or p.roz is not None))
 
@@ -259,6 +259,12 @@ def prenes(p: Polozka, s: list[int], novy: bool = True) -> list[int] | None:
     return nove if nove == list(s) else None
 
 
+def _poznamka(p: Polozka, novy: bool) -> tuple[str, str] | None:
+    if novy:
+        return p.pozn
+    return POZN_STARSI.get(p.adr, None if p.adr == 47000 else p.pozn)
+
+
 def rozvrh_prazdny(p: Polozka, s: list[int]) -> bool:
     return text(p, s, 1) == "not set"
 
@@ -276,7 +282,7 @@ def _cast(c: Podskupina, regs: Mapping[int, int], j: int, popisy: Mapping[int, s
         polozky.append({
             "id": p.klic, "adr": p.adr, "name": p.nazev[j], "raw": s,
             "text": f"{popisy[p.adr]} ({t})" if p.adr in popisy else t,
-            "range": rozsah(p, j), "note": p.pozn[j] if p.pozn and (novy or p.adr != 47000) else None,
+            "range": rozsah(p, j), "note": pozn[j] if (pozn := _poznamka(p, novy)) else None,
             "manual": p.adr not in MIMO_MANUAL,
             # hodiny a schopnosti měniče nejsou nastavení, mezi rozdíly se nepočítají
             "live": p.typ == "HODINY" or p.adr < 40000,

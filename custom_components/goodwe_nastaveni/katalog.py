@@ -162,6 +162,13 @@ POZN_REZIM = ("tento měnič má místo toho samostatné přepínače níže: z�
               "když jsou vypnuté, jede na vlastní spotřebu",
               "this inverter has separate switches below instead: backup mode, smart charging, eco mode; "
               "with all of them off it runs in self-use")
+# starší platforma: aplikace výrobce tam tyhle přepínače nepoužívá, režim je jen v 47000
+POZN_STARSI: dict[int, T] = {
+    47038: ("tento měnič ho nepoužívá, zapíná se volbou „ostrovní“ v pracovním režimu",
+            "not used by this inverter, choose \"off-grid\" in the work mode instead"),
+    47605: ("tento měnič ho nepoužívá, zapíná se volbou „záložní“ v pracovním režimu",
+            "not used by this inverter, choose \"backup\" in the work mode instead"),
+}
 MEZ_POZN: T = ("patří k typu baterie, samostatnou změnu některé měniče nepřijmou",
                "belongs to the battery type, some inverters do not take a separate change")
 
@@ -170,10 +177,8 @@ SKUPINY: list[Skupina] = [
         C(("Režim", "Mode"), [
             P(47000, ("Pracovní režim", "Work mode"), volby=REZIM, pozn=POZN_REZIM),
             zap(47038, "Nucený ostrovní režim", "Forced off-grid mode",
-                ("tak ho používá aplikace výrobce, měnič se jím odpojí od sítě; manuál pro stejný registr uvádí "
-                 "uložení stavu zastavení přes restart",
-                 "used this way by the vendor app, it disconnects the inverter from the grid; the manual describes "
-                 "the same register as keeping the stopped state over a restart")),
+                ("měnič se odpojí od sítě a jede jen z panelů a baterie",
+                 "the inverter disconnects from the grid and runs only from PV and battery")),
             zap(47605, "Záložní režim", "Backup mode"),
             prom(47606, "Nejvyšší nabíjení ze sítě", "Maximum charging from grid", 0, 100, "U16"),
             zap(47870, "Záložní režim: dobíjet i ze sítě", "Backup mode: charge from grid too",
