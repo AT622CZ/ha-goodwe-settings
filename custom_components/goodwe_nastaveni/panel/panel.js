@@ -51,6 +51,7 @@ const TXT = {
       unavailable: "Integrace GoodWe teď s měničem nemluví.", unsupported: "Tuhle řadu měničů panel zatím neumí.",
       no_response: "Měnič neodpověděl. Zůstaly předchozí hodnoty.", not_read: "Nejdřív načtěte nastavení.",
       too_many: "Záloh je moc, nějakou smažte.", bad_file: "Tohle není soubor s nastavením z tohoto panelu.", locked: "Zápis je zamčený, odemkněte ho znovu.",
+      old_panel: "Integrace se aktualizovala, otevřená je ale starší stránka. Zavři aplikaci úplně a otevři ji znovu.",
       changed: "Hodnota se mezitím v měniči změnila, nic se nezapsalo. Teď je vidět ta současná.", bad_value: "Tahle hodnota není povolená.", not_writable: "Tohle měnič zapsat neumí.", not_found: "Položka už neexistuje.", not_loaded: "Integrace není spuštěná.",
     },
   },
@@ -105,6 +106,7 @@ const TXT = {
       unavailable: "The GoodWe integration is not talking to the inverter now.", unsupported: "This inverter series is not supported yet.",
       no_response: "The inverter did not answer. Previous values were kept.", not_read: "Read the settings first.",
       too_many: "Too many backups, delete some.", bad_file: "This is not a settings file from this panel.", locked: "Writing is locked, unlock it again.",
+      old_panel: "The integration was updated but this page is older. Close the app completely and open it again.",
       changed: "The value in the inverter changed meanwhile, nothing was written. The current one is shown now.", bad_value: "This value is not allowed.", not_writable: "The inverter cannot write this.", not_found: "The item no longer exists.", not_loaded: "The integration is not running.",
     },
   },
@@ -234,7 +236,17 @@ class GoodweNastaveniPanel extends HTMLElement {
     });
   }
 
-  async _list() { this.s.list = await this._ws("list"); }
+  async _list() {
+    this.s.list = await this._ws("list");
+    // po aktualizaci drží aplikace v paměti starý panel, ten by nerozuměl novým hodnotám
+    const mine = new URL(import.meta.url).searchParams.get("v"), now = this.s.list.version;
+    if (!mine || !now || mine === now) return;
+    if (sessionStorage.getItem("goodwe-panel") !== now) {
+      sessionStorage.setItem("goodwe-panel", now);
+      location.reload();
+    }
+    throw { code: "old_panel" };
+  }
 
   _fetch(key) {
     if (!key) return null;
@@ -272,7 +284,10 @@ class GoodweNastaveniPanel extends HTMLElement {
   _minutes() { return `${Math.max(1, Math.ceil((this.s.until - Date.now()) / 60000))} ${this.t.min}`; }
 
   disconnectedCallback() { clearInterval(this._tick); }
-  connectedCallback() { if (this._hass && this.s.until) this._setLock(Math.max(0, (this.s.until - Date.now()) / 1000)); }
+  connectedCallback() {
+    if (this._hass && this.s.list) this._list().catch((e) => { if (e?.code === "old_panel") this._do(() => { throw e; }); });
+    if (this._hass && this.s.until) this._setLock(Math.max(0, (this.s.until - Date.now()) / 1000));
+  }
 
   _dialog(title) {
     const d = h("dialog", { "aria-label": title });

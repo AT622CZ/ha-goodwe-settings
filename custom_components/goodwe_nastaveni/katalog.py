@@ -157,13 +157,18 @@ REZIM: dict[int, T] = {
 
 POZN_SPICKY = ("Novější měniče udrží nastavené jen jedno z těchto dvou míst, druhé samy vyprázdní.",
                "Newer inverters keep only one of these two slots set and clear the other one themselves.")
+# jen u novější platformy, na starší se režim mění přímo tady
+POZN_REZIM = ("tento měnič má místo toho samostatné přepínače níže: záložní režim, chytré nabíjení, ekonomický režim; "
+              "když jsou vypnuté, jede na vlastní spotřebu",
+              "this inverter has separate switches below instead: backup mode, smart charging, eco mode; "
+              "with all of them off it runs in self-use")
 MEZ_POZN: T = ("patří k typu baterie, samostatnou změnu některé měniče nepřijmou",
                "belongs to the battery type, some inverters do not take a separate change")
 
 SKUPINY: list[Skupina] = [
     S("provoz", "mdi:cog-play", ("Provozní režim", "Operating mode"), [
         C(("Režim", "Mode"), [
-            P(47000, ("Pracovní režim", "Work mode"), volby=REZIM),
+            P(47000, ("Pracovní režim", "Work mode"), volby=REZIM, pozn=POZN_REZIM),
             zap(47038, "Nucený ostrovní režim", "Forced off-grid mode",
                 ("tak ho používá aplikace výrobce, měnič se jím odpojí od sítě; manuál pro stejný registr uvádí "
                  "uložení stavu zastavení přes restart",
@@ -711,7 +716,7 @@ SPOLECNE: list[tuple[int, int]] = [
 ]
 # starší platforma (205): na neznámé registry mlčí, proto jen to, na co odpovídá
 BLOKY_205 = SPOLECNE + [
-    (47547, 12), (47589, 6), (47595, 3), (47599, 1), (47602, 1), (47603, 1), (47604, 1), (47605, 1),
+    (47547, 12), (47559, 12), (47589, 6), (47595, 3), (47599, 1), (47602, 1), (47603, 1), (47604, 1), (47605, 1),
 ]
 # novější platforma (745 a výš): neznámé registry hned odmítne
 BLOKY_745 = SPOLECNE + [

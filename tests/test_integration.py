@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.goodwe_nastaveni.const import DOMAIN
+from custom_components.goodwe_nastaveni.const import DOMAIN, VERZE
 from custom_components.goodwe_nastaveni.dekoder import zakoduj, zapisovatelna
 from custom_components.goodwe_nastaveni.katalog import BLOKY_205, BLOKY_745, vsechny
 from custom_components.goodwe_nastaveni.pravidla import ZAKAZANE
@@ -488,6 +488,21 @@ async def test_dvojice_spicky_a_chytre_nabijeni(hass, hass_ws_client):
     r = await ws(k, "apply", inverter=i, backup="v", items={"47589": misto(47589)})
     assert r["result"] == "ok" and misto(47589) == spicky and misto(47834)[2] == 0x5500
     assert {c["adr"] for c in (await posledni())["changes"]} == {47589, 47834}
+
+
+async def test_starsi_platforma_ma_ctyri_rozvrhy(hass, hass_ws_client):
+    novy, stary, mlci = Inv("95000ETT00000001"), Inv("9010KETU00000001"), Inv("9010KETU00000002", mlci={(47559, 12)})
+    _, idcka = await spust(hass, novy, stary, mlci)
+    k = await hass_ws_client(hass)
+    assert (await ws(k, "list"))["version"] == VERZE
+    pocty, pozn = [], []
+    for i in idcka:
+        await ws(k, "read", inverter=i)
+        d = await ws(k, "data", inverter=i)
+        p = {x["adr"]: x for g in d["groups"] for c in g["parts"] for x in c["items"]}
+        pocty.append(sum(a in p for a in range(47547, 47589, 6)))
+        pozn.append(bool(p[47000]["note"]))
+    assert pocty == [7, 4, 2] and pozn == [True, False, False]
 
 
 async def test_rezim_starsi_platformy(hass, hass_ws_client):

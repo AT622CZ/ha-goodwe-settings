@@ -276,7 +276,7 @@ def _cast(c: Podskupina, regs: Mapping[int, int], j: int, popisy: Mapping[int, s
         polozky.append({
             "id": p.klic, "adr": p.adr, "name": p.nazev[j], "raw": s,
             "text": f"{popisy[p.adr]} ({t})" if p.adr in popisy else t,
-            "range": rozsah(p, j), "note": p.pozn[j] if p.pozn else None,
+            "range": rozsah(p, j), "note": p.pozn[j] if p.pozn and (novy or p.adr != 47000) else None,
             "manual": p.adr not in MIMO_MANUAL,
             # hodiny a schopnosti měniče nejsou nastavení, mezi rozdíly se nepočítají
             "live": p.typ == "HODINY" or p.adr < 40000,

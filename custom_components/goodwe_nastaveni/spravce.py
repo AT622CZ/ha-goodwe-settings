@@ -138,7 +138,7 @@ class Spravce:
              "template": z.get("sablona", False), "auto": bool(z.get("auto"))}
             for k, z in self.data["zalohy"].items()
         ]
-        return {"inverters": menice, "backups": sorted(zalohy, key=lambda z: z["time"], reverse=True)}
+        return {"version": VERZE, "inverters": menice, "backups": sorted(zalohy, key=lambda z: z["time"], reverse=True)}
 
     async def async_cti(self, entry_id: str) -> None:
         """Přečte celé nastavení; při výpadku nechá předchozí hodnoty."""

@@ -44,7 +44,7 @@ _EMS = 47511                       # dva registry: režim a výkon
 _VYMAZ = (47533, [1], False)       # smaže nabíjecí časy; zpátky se nečte
 # Co může změna režimu přepsat, aby se to dalo vrátit.
 REZIM_ZALOHA = [(47000, 1), (_EMS, 2), (45252, 1), *((47515 + 4 * i, 4) for i in range(4)),
-                *((47547 + 6 * i, 6) for i in range(2)), (47589, 6)]
+                *((47547 + 6 * i, 6) for i in range(4)), (47589, 6)]
 
 
 def zapisy_rezimu(rezim: int) -> list[tuple]:
