@@ -3,7 +3,49 @@
     "step": {
       "user": {
         "title": "GoodWe settings",
-        "description": "Adds a sidebar panel with the complete settings of every inverter from the GoodWe integration. Writing is locked until an administrator unlocks it in the panel."
+        "description": "Adds a sidebar panel with the complete settings of every inverter from the GoodWe integration, and the alarm history of each inverter. Writing settings is locked until an administrator unlocks it in the panel."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_alarm": {
+        "name": "Alarm 1"
+      },
+      "alarms_24h": {
+        "name": "Alarms in 24 h"
+      },
+      "history": {
+        "name": "Alarm history"
+      },
+      "alarm_n": {
+        "name": "Alarm {number}"
+      },
+      "last_fault": {
+        "name": "Last fault"
+      },
+      "last_read": {
+        "name": "Last read"
+      }
+    },
+    "button": {
+      "read_history": {
+        "name": "Reload history"
+      }
+    },
+    "event": {
+      "new_alarm": {
+        "name": "Last reported alarm",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "fault": "Fault",
+              "battery": "Battery",
+              "grid": "Grid",
+              "info": "Info"
+            }
+          }
+        }
       }
     }
   }

@@ -3,7 +3,49 @@
     "step": {
       "user": {
         "title": "GoodWe nastavení",
-        "description": "Přidá do postranní lišty panel s kompletním nastavením všech měničů z integrace GoodWe. Zápis je zamčený, dokud ho správce v panelu neodemkne."
+        "description": "Přidá do postranní lišty panel s kompletním nastavením všech měničů z integrace GoodWe a ke každému měniči historii alarmů. Zápis nastavení je zamčený, dokud ho správce v panelu neodemkne."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_alarm": {
+        "name": "Alarm 1"
+      },
+      "alarms_24h": {
+        "name": "Alarmy za 24 h"
+      },
+      "history": {
+        "name": "Historie alarmů"
+      },
+      "alarm_n": {
+        "name": "Alarm {number}"
+      },
+      "last_fault": {
+        "name": "Poslední porucha"
+      },
+      "last_read": {
+        "name": "Načteno"
+      }
+    },
+    "button": {
+      "read_history": {
+        "name": "Načíst vše znovu"
+      }
+    },
+    "event": {
+      "new_alarm": {
+        "name": "Naposledy ohlášený alarm",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "fault": "Porucha",
+              "battery": "Baterie",
+              "grid": "Síť",
+              "info": "Info"
+            }
+          }
+        }
       }
     }
   }

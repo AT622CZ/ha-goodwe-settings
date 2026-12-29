@@ -63,7 +63,7 @@ class Inv:
 @pytest.fixture(autouse=True)
 def _prostredi(enable_custom_integrations):
     m = "custom_components.goodwe_nastaveni"
-    with patch(f"{m}.spravce.PAUZA", 0), patch(f"{m}.zapisy.OVERENI_PAUZA", 0), patch(f"{m}.zapisy.BMS_PAUZA", 0):
+    with patch(f"{m}.alarmy.hlidac.Hlidac.async_start"), patch(f"{m}.spravce.PAUZA", 0), patch(f"{m}.zapisy.OVERENI_PAUZA", 0), patch(f"{m}.zapisy.BMS_PAUZA", 0):
         yield
 
 

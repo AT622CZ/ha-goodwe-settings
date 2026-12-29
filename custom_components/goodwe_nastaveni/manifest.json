@@ -1,6 +1,6 @@
 {
   "domain": "goodwe_nastaveni",
-  "name": "GoodWe settings",
+  "name": "GoodWe settings and alarms",
   "after_dependencies": [
     "goodwe"
   ],
@@ -15,9 +15,9 @@
     "websocket_api"
   ],
   "documentation": "https://github.com/AT622CZ/ha-goodwe-settings",
-  "integration_type": "service",
+  "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/AT622CZ/ha-goodwe-settings/issues",
   "single_config_entry": true,
-  "version": "0.4.3"
+  "version": "0.5.0"
 }

@@ -1,0 +1,90 @@
+# GoodWe alarmy – dashboard / dashboard (texty česky / Czech labels)
+# Měniče si najde sám, nic se neupravuje. Jen vestavěné karty.
+# Finds the inverters by itself, nothing to adjust. Built-in cards only.
+title: GoodWe alarmy
+views:
+  - title: Alarmy
+    path: alarmy
+    icon: mdi:solar-power
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Přehled
+            icon: mdi:solar-power
+          - type: markdown
+            grid_options:
+              columns: full
+            content: |
+              {%- set ikony = {'fault': '🔴', 'battery': '🔋', 'grid': '⚡', 'info': 'ℹ️'} %}
+              {%- for e in integration_entities('goodwe_nastaveni') | sort if states[e] and 'format' in states[e].attributes %}
+              {%- set zaznamy = state_attr(e, 'records') or [] %}
+
+              ### {{ device_attr(e, 'name_by_user') or device_attr(e, 'name') }}
+              {% if state_attr(e, 'error') %}
+              ⚠️ **Čtení selhalo:** {{ state_attr(e, 'error') }}
+              {% endif %}
+              {%- if zaznamy %}
+              {%- set z = zaznamy[0] %}
+              **Poslední alarm:** {{ ikony.get(z.category, '') }} {{ z.name }} ({{ strptime(z.time, '%Y-%m-%d %H:%M:%S').strftime('%-d. %-m. %Y %H:%M') }})
+              {% else %}
+              Žádný alarm v paměti.
+              {% endif %}
+              {%- for s in device_entities(device_id(e)) if states[s] and s.startswith('sensor.') and 'grid' in states[s].attributes %}
+              **Za 24 h:** {{ states(s) }} (🔴 poruchy {{ state_attr(s, 'fault') }}, 🔋 baterie {{ state_attr(s, 'battery') }}, ⚡ síť {{ state_attr(s, 'grid') }}, ℹ️ info {{ state_attr(s, 'info') }})
+              {% endfor %}
+              **V paměti měniče:** {{ states(e) }}{% if state_attr(e, 'last_read') %}, načteno {{ (state_attr(e, 'last_read') | as_datetime | as_local).strftime('%-d. %-m. %H:%M') }}{% endif %}
+              {% else %}
+              Integrace GoodWe settings nemá žádný měnič.
+              {%- endfor %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Poruchy a baterie
+            icon: mdi:alert
+          - type: markdown
+            grid_options:
+              columns: full
+            content: |
+              {%- set ikony = {'fault': '🔴', 'battery': '🔋'} %}
+              {%- for e in integration_entities('goodwe_nastaveni') | sort if states[e] and 'format' in states[e].attributes %}
+              {%- set zaznamy = (state_attr(e, 'records') or []) | selectattr('category', 'in', ['fault', 'battery']) | list %}
+
+              ### {{ device_attr(e, 'name_by_user') or device_attr(e, 'name') }}
+              {% if zaznamy %}
+              | Čas | Alarm | Teplota (°C) | Kód |
+              |:--|:--|--:|:--|
+              {%- for z in zaznamy[:30] %}
+              | {{ strptime(z.time, '%Y-%m-%d %H:%M:%S').strftime('%-d. %-m. %Y %H:%M') }} | {{ ikony[z.category] }} {{ z.name }} | {{ z.temperature if z.get('temperature') is not none else '' }} | {{ z.code }} |
+              {%- endfor %}
+              {% else %}
+              Žádná porucha.
+              {% endif %}
+              {%- endfor %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Všechny alarmy
+            icon: mdi:history
+          - type: markdown
+            grid_options:
+              columns: full
+            content: |
+              {%- set ikony = {'fault': '🔴', 'battery': '🔋', 'grid': '⚡', 'info': 'ℹ️'} %}
+              {%- for e in integration_entities('goodwe_nastaveni') | sort if states[e] and 'format' in states[e].attributes %}
+              {%- set zaznamy = state_attr(e, 'records') or [] %}
+
+              ### {{ device_attr(e, 'name_by_user') or device_attr(e, 'name') }}
+              {% if zaznamy %}
+              | Čas | Konec | Alarm | Teplota (°C) | Režim |
+              |:--|:--|:--|--:|:--|
+              {%- for z in zaznamy[:50] %}
+              | {{ strptime(z.time, '%Y-%m-%d %H:%M:%S').strftime('%-d. %-m. %Y %H:%M') }} | {{ strptime(z.end, '%Y-%m-%d %H:%M:%S').strftime('%-d. %-m. %H:%M') if z.end else '' }} | {{ ikony.get(z.category, '') }} {{ z.name }} | {{ z.temperature if z.get('temperature') is not none else '' }} | {{ z.mode }} |
+              {%- endfor %}
+              {% else %}
+              Žádný alarm v paměti.
+              {% endif %}
+              {%- endfor %}
